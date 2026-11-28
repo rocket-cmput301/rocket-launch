@@ -15,4 +15,13 @@ object Routes {
     const val LOTTERY_WAITLIST = "lottery_waitlist"
     const val LOTTERY_DETAILS = "lottery_details"
     const val LOTTERY_UPDATE = "lottery_update"
+    const val LOGIN = "login"
+    const val SIGN_UP = "sign_up"
+    const val PROFILE_PICTURE = "profile_picture"
+    const val PERSONAL_INFORMATION = "personal_information"
+    const val ACCESSIBILITY = "accessibility"
+    const val WELCOME = "welcome"
+    const val REGISTRATION = "registration"
+    const val DEACTIVATED_ACCOUNT = "deactivated_account"
+    const val ADMIN_PROFILES = "admin_profiles"
 }
