@@ -42,9 +42,7 @@ class CampsiteViewModel(
     private val campsiteRepo: CampsiteRepository = FirestoreCampsiteRepository(),
     private val reservationRepo: ReservationRepository = FirestoreReservationRepository(),
     private val lotteryRepo: LotteryRepository = FirestoreLotteryRepository(),
-    private val userId: String = requireNotNull(
-        FirebaseAuth.getInstance().currentUser?.uid
-    ) { "sign in before creating CampsiteViewModel" }
+    private var userId: String = requireNotNull(FirebaseAuth.getInstance().currentUser?.uid) { "sign in before creating CampsiteViewModel" }
 ) : ViewModel() {
 
     private val _message = MutableStateFlow<String?>(null)
@@ -59,12 +57,6 @@ class CampsiteViewModel(
     val ownerCampsites = campsiteRepo
         .observeCampsitesByOwner(userId)
         .asState(emptyList())
-
-    /** dev test function -- won't be called  in the final product */
-    fun specificOwnerSite(ownerID: String): StateFlow<List<Campsite>> {
-        return campsiteRepo.observeCampsitesByOwner(ownerId = ownerID).asState(emptyList())
-    }
-
 
     private val _searchQuery = MutableStateFlow("")
 
@@ -304,16 +296,16 @@ class CampsiteViewModel(
         .asState(emptyList())
 
     var ownerOwnedLotteries = lotteryRepo
-        .observeLotteriesByOwner(ownerId = "8bkEYENWDCWqz4mRcdTnWGeLmbv2")  //test
-        //.observeLotteriesByOwner(ownerId = userId)                        //actual
+        .observeLotteriesByOwner(ownerId = userId)                        //actual
         .asState(emptyList())
 
     //-------------- LOTTERY CALL FUNCTIONS; functions that bridge the FirestoreLotteryRepository and a separate Composable file --------------
     fun callJoinLottery(campID: String){
         viewModelScope.launch {
             val lotID = lotteryRepo.getLotteryID(campID)          //find the lottery in 'lotteries' collection in Firestore based on campsite ID
-            lotteryRepo.joinWaitlist(lotteryId = lotID.toString(), entrantId = userId,)
+            lotteryRepo.joinWaitlist(lotteryId = lotID.toString(), entrantId = userId)
         }
+        println("my user id: ${userId}")
     }
 
     fun callLeaveLottery(campID: String): Unit{
@@ -340,11 +332,10 @@ class CampsiteViewModel(
     }
 
     /** Called when an Owner is viewing the details of a lottery */
-    fun callViewOwnerWaitlistEntries(lotteryID: String, ownerID: String): Flow<List<WaitlistEntry>> {
+    fun callViewOwnerWaitlistEntries(lotteryID: String): Flow<List<WaitlistEntry>> {
         return lotteryRepo.observeWaitlistUsersByOwner(
             lotteryId = lotteryID,
-            ownerId = "8bkEYENWDCWqz4mRcdTnWGeLmbv2"    //test
-            //ownerId = userId                          //actual; waiting for roles
+            ownerId = userId                          //actual; waiting for roles
         )
     }
 
@@ -357,10 +348,14 @@ class CampsiteViewModel(
     }
     //-------------- LOTTERY JOIN/LEAVE CALL FUNCTIONS --------------
 
-    /** Called when Owner wishes to publish their lottery */
+    /** Called when Owner wishes to publish their lottery
+     *
+     *  Since FirestoreLotteryRepository checks the userId vm provides, ownerID doesn't need to be passed here
+     *
+     *  @returns nothing
+     * */
     fun callPublishLottery(
         campsiteIDs: List<String>,
-        ownerID: String,
         registrationPeriod: DateAvailability,
         bookingPeriod: DateAvailability,
         maxWinners: Int,
@@ -370,7 +365,6 @@ class CampsiteViewModel(
             try{
                 lotteryRepo.publishLottery(
                     Lottery(id="",  campsiteIds = campsiteIDs, ownerId = userId, registrationPeriod = registrationPeriod, bookingPeriod = bookingPeriod, maxWinners = maxWinners, capacity = capacity)
-                //Lottery(id="",  campsiteIds = campsiteIDs, ownerId = ownerID, registrationPeriod = registrationPeriod, bookingPeriod = bookingPeriod, maxWinners = maxWinners, capacity = capacity)
                 )
                 _message.value = "Published Lottery"
             }
@@ -382,11 +376,16 @@ class CampsiteViewModel(
         }
     }
 
-    /** Called when Owner wishes to UPDATE an existing lottery */
+    /**
+     * Called when Owner wishes to UPDATE an existing lottery
+     *
+     * Since FirestoreLotteryRepository checks the userId vm provides, ownerID doesn't need to be passed here
+     *
+     * @returns nothing
+     * */
     fun callUpdateLottery(
         lotteryID: String,
         newCampsiteIDs: List<String>,
-        ownerID: String,
         newRegistrationPeriod: DateAvailability,
         newBookingPeriod: DateAvailability,
         newMaxWinners: Int,
@@ -396,7 +395,6 @@ class CampsiteViewModel(
             try{
                 lotteryRepo.updateLottery(
                     Lottery(id=lotteryID,  campsiteIds = newCampsiteIDs, ownerId = userId, registrationPeriod = newRegistrationPeriod, bookingPeriod = newBookingPeriod, maxWinners = newMaxWinners, capacity = newCapacity)
-                    //Lottery(id="",  campsiteIds = campsiteIDs, ownerId = ownerID, registrationPeriod = registrationPeriod, bookingPeriod = bookingPeriod, maxWinners = maxWinners, capacity = capacity)
                 )
 
                 _message.value = "Updated Lottery"

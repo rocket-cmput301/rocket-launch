@@ -9,15 +9,13 @@
  */
 
 package com.example.rl_v1.repository
-
-import android.system.Os.close
-import com.example.rl_v1.model.DateAvailability
 import com.example.rl_v1.model.Lottery
 import com.example.rl_v1.model.WaitlistEntry
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.toObject
-import com.google.type.DateTime
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -26,7 +24,6 @@ import kotlinx.coroutines.tasks.await
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.random.Random
-import kotlin.reflect.typeOf
 
 /** Shuffles [waiting] and splits it into (winners, losers), with at most [maxWinners] winners. */
 fun <T> drawLottery(waiting: List<T>, maxWinners: Int, random: Random = Random.Default): Pair<List<T>, List<T>> {
@@ -43,7 +40,6 @@ class FirestoreLotteryRepository(
 
     /** Saves a new Lottery and returns it with its generated document ID */
     override suspend fun publishLottery(lottery: Lottery): Lottery {
-        //require( what we want ) { what shows if the condition we want is not met }
         require(lottery.id.isBlank()) { "This lottery already exists, update instead." }
         require(lottery.ownerId.isNotBlank()) { "An owner is required" }
         require(lottery.campsiteIds.isNotEmpty()) { "No campsites have been selected for this lottery." }
@@ -60,23 +56,41 @@ class FirestoreLotteryRepository(
 
     /** Updates a new lottery and returns its already existing document ID  */
     override suspend fun updateLottery(lottery: Lottery) {
-        //require(lottery.id.isNotBlank()) { "This lottery does not exist, cannot update; create a lottery instead." }
         require(lottery.ownerId.isNotBlank()) { "An owner is required" }
         require(lottery.campsiteIds.isNotEmpty()) { "No campsites have been selected for this lottery update." }
         require(lottery.registrationPeriod.startDate.isNotEmpty() && lottery.registrationPeriod.endDate.isNotEmpty()) { "Registration Period invalid." }
         require(lottery.bookingPeriod.startDate.isNotEmpty() && lottery.bookingPeriod.endDate.isNotEmpty()) { "Booking period invalid." }
         require(lottery.maxWinners > 0) { "Requires positive (>0) number of lottery winners" }
 
-        //val document = lotteries.document()
-
+        val currentUser = FirebaseAuth.getInstance().currentUser
+        /* -- Lottery Updating Debugging; will keep around for 1 commit
+        println("========== LOTTERY DEBUG ==========")
+        println("Authenticated UID: ${currentUser?.uid}")
+        println("Lottery owner ID: ${lottery.ownerId}")
+        println("Lottery document ID: ${lottery.id}")
+        -- Lottery Updating Debugging; will keep around for 1 commit
+         */
         val document = lotteries.document(lottery.id)
         val snapshot = document.get().await()
 
+        /* -- Lottery Updating Debugging; will keep around for 1 commit
+        println("Snapshot exists: ${snapshot.exists()}")
+        println("Stored owner ID: ${snapshot.getString("ownerId")}")
+
+        println("Kotlin ownership check: ${
+            snapshot.getString("ownerId") == lottery.ownerId
+        }")
+
+        println("Firebase ownership check: ${
+            snapshot.getString("ownerId") == currentUser?.uid
+        }")
+        println("===================================")
+        -- Lottery Updating Debugging; will keep around for 1 commit
+        */
+
         require(snapshot.exists()) { "This lottery no longer exists" }
 
-
-        //require(snapshot.getString("ownerId") == lottery.ownerId) {                                  //actual
-        require(snapshot.getString("ownerId") == "8bkEYENWDCWqz4mRcdTnWGeLmbv2"){        //test placeholder
+        require(snapshot.getString("ownerId") == lottery.ownerId) {                                  //actual
             "You can only edit your own lotteries"
         }
 

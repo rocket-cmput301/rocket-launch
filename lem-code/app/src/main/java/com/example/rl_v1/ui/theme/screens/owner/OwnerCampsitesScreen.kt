@@ -53,8 +53,7 @@ fun OwnerCampsitesScreen(
 ) {
     BackHandler(onBack = onBack)
 
-    //val campsites by vm.ownerCampsites.collectAsStateWithLifecycle()
-    val campsites by vm.specificOwnerSite(ownerID = "8bkEYENWDCWqz4mRcdTnWGeLmbv2").collectAsStateWithLifecycle()   //temporary just to see the 'manage campsites' view when campsites are actually implemented
+    val campsites by vm.ownerCampsites.collectAsStateWithLifecycle()            //actual
     val reservations by vm.ownerReservations.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val lotteries by vm.ownerOwnedLotteries.collectAsStateWithLifecycle() //note: as a test is using a hard coded ID
@@ -94,7 +93,7 @@ fun OwnerCampsitesScreen(
             }
             items(lotteries, key = {it.id}){ lottery ->
                 val myWaitlistEntries by remember(lottery.id) {
-                    vm.callViewOwnerWaitlistEntries(lotteryID = lottery.id, ownerID = "")
+                    vm.callViewOwnerWaitlistEntries(lotteryID = lottery.id)
                 }.collectAsStateWithLifecycle(initialValue = emptyList())
                 val correspondingCampsites = campsites.filter{ it.id in lottery.campsiteIds}
 

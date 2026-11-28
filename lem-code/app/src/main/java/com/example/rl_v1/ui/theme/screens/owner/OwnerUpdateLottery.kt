@@ -61,10 +61,7 @@ fun OwnerLotteryUpdateScreen(
 ){
     BackHandler(onBack = onBack)
 
-    //val campsites by vm.ownerCampsites.collectAsStateWithLifecycle()          //the actual line we want
-    val placeholderOwnerId = "8bkEYENWDCWqz4mRcdTnWGeLmbv2"
-    val campsites by vm.specificOwnerSite(placeholderOwnerId).collectAsStateWithLifecycle() //test fetch
-
+    val campsites by vm.ownerCampsites.collectAsStateWithLifecycle()          //the actual line we want
 
     var selectedCampsites by remember { mutableStateOf(targetLottery.campsiteIds.toSet()) }
     var registrationPeriod by remember { mutableStateOf(targetLottery.registrationPeriod) }
@@ -239,7 +236,7 @@ fun OwnerLotteryUpdateScreen(
                     registrationPeriod.startDate.isBlank() || registrationPeriod.endDate.isBlank() || registrationPeriod.startDate == "INVALID" || registrationPeriod.endDate == "INVALID" -> "Enter a valid and complete registration date."
                     bookingPeriod.startDate.isBlank() || bookingPeriod.endDate.isBlank() || bookingPeriod.startDate == "INVALID" || bookingPeriod.endDate == "INVALID" -> "Enter a valid and complete booking date."
                     numWinners.isEmpty() || numWinners.toInt() <= 0 -> "Enter the number of winners a lottery can have (greater than 0)"
-                    waitlistCapacity.isEmpty() || waitlistCapacity.toInt() < -1 -> "Enter the number of Users that can join the waitlist (or -1 if no limit)."
+                    waitlistCapacity == "null" || waitlistCapacity.isEmpty() || waitlistCapacity.toInt() < -1 -> "Enter the number of Users that can join the waitlist (or -1 if no limit)."
                     else -> null
                 }
 
@@ -248,7 +245,6 @@ fun OwnerLotteryUpdateScreen(
                     vm.callUpdateLottery(
                         lotteryID = targetLottery.id,
                         newCampsiteIDs = selectedSitesObjects.map { it.id },
-                        ownerID = placeholderOwnerId,
                         newRegistrationPeriod = registrationPeriod,
                         newBookingPeriod = bookingPeriod,
                         newMaxWinners = numWinners.toInt(),

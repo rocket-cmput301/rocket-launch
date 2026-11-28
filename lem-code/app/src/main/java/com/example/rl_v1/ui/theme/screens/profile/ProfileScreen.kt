@@ -208,19 +208,12 @@ fun ProfileScreen(
         }
         item {
             LargeButtonPrimary("Register Lottery", onClick = onRegisterLottery)
-        }/*
-        item{
-            LargeButtonPrimary("Update Lottery", onClick = onUpdateLottery)
         }
-        */
         item {
             LargeButtonSecondary(
                 "Manage my campsites",
                 onClick = { handleHostingActionClick(HostingDestination.MANAGE) }
             )
-
-        item{
-            LargeButtonSecondary("Manage my campsites", onClick = onManageCampsites)
         }
         item {
             ClickablePrimaryTextBox(

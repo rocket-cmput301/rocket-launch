@@ -60,9 +60,7 @@ fun LotteryRegistrationScreen(
 ){
     BackHandler(onBack = onBack)        //Actual Android 'Back' Button
 
-    //val campsites by vm.ownerCampsites.collectAsStateWithLifecycle()          //the actual line we want
-    val placeholderOwnerId = "8bkEYENWDCWqz4mRcdTnWGeLmbv2"
-    val campsites by vm.specificOwnerSite(placeholderOwnerId).collectAsStateWithLifecycle() //test fetch
+    val campsites by vm.ownerCampsites.collectAsStateWithLifecycle()          //the actual line we want
     var regPeriodValid by remember { mutableStateOf(false) }
 
     var selectedCampsites by remember { mutableStateOf(setOf<String>()) }
@@ -221,6 +219,7 @@ fun LotteryRegistrationScreen(
 
                 //validate the info
                 error = when {
+                    selectedSitesObjects.isEmpty() -> "You need to select a campsite to make a lottery for."
                     registrationPeriod.startDate.isBlank() || registrationPeriod.endDate.isBlank() || registrationPeriod.startDate == "INVALID" || registrationPeriod.endDate == "INVALID" -> "Enter a valid and complete registration date."
                     bookingPeriod.startDate.isBlank() || bookingPeriod.endDate.isBlank() || bookingPeriod.startDate == "INVALID" || bookingPeriod.endDate == "INVALID" -> "Enter a valid and complete booking date."
                     numWinners.isEmpty() || numWinners.toInt() <= 0 -> "Enter the number of winners a lottery can have (greater than 0)"
@@ -232,7 +231,6 @@ fun LotteryRegistrationScreen(
                 if (error == null){
                     vm.callPublishLottery(
                         campsiteIDs = selectedSitesObjects.map { it.id },
-                        ownerID = placeholderOwnerId,
                         registrationPeriod = registrationPeriod,
                         bookingPeriod = bookingPeriod,
                         maxWinners = numWinners.toInt(),

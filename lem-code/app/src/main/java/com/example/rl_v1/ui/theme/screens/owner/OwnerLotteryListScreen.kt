@@ -36,11 +36,10 @@ fun OwnerLotteryListScreen(
 ){
     BackHandler(onBack = onBack)
 
-    //val campsites by vm.ownerCampsites.collectAsStateWithLifecycle()
-    val campsites by vm.specificOwnerSite(ownerID = "8bkEYENWDCWqz4mRcdTnWGeLmbv2").collectAsStateWithLifecycle()   //temporary just to see the 'manage campsites' view when campsites are actually implemented
+    val campsites by vm.ownerCampsites.collectAsStateWithLifecycle()
 
     val myWaitlistEntries by remember(lottery.id) {
-        vm.callViewOwnerWaitlistEntries(lotteryID = lottery.id, ownerID = "")
+        vm.callViewOwnerWaitlistEntries(lotteryID = lottery.id)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     LazyColumn(
@@ -66,15 +65,25 @@ fun OwnerLotteryListScreen(
             )
         }
 
-        item{ Text("ENTRANTS") }
 
-        items(myWaitlistEntries, key = {it.id}){ waitlistEntry ->   // one box per entrant based on fig.22
-            PrimaryTextBox(
-                label = "Entrant ID: ${waitlistEntry.entrantId}",
-                value = "${waitlistEntry.status} | Joined at: ${waitlistEntry.joinedAt}"
-                //'WON' = selected, 'WAITING' = just waiting, 'TERMINATED' = Not selected or optionally opted out
-            )
+        if (myWaitlistEntries.isNotEmpty()){
+            item{
+                Text("ENTRANTS LIST")
+            }
+            items(myWaitlistEntries, key = {it.id}){ waitlistEntry ->   // one box per entrant based on fig.22
+                PrimaryTextBox(
+                    label = "Entrant ID: ${waitlistEntry.entrantId}",
+                    value = "${waitlistEntry.status} | Joined at: ${waitlistEntry.joinedAt}"
+                    //note: 'WON' = selected, 'WAITING' = waiting until booking period starts, 'TERMINATED' = Not selected or optionally opted out
+                )
+            }
         }
+        else{
+            item{
+                Text("There are currently no Entrants in this Lottery Waitlist.")
+            }
+        }
+
         item{
             LargeButtonPrimary(text = "Send announcement", onClick = onSend)
             Text("Statuses update after the automatic draw", fontSize = 12.sp)

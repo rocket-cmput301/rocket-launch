@@ -44,9 +44,7 @@ fun OwnerSelectedLotteryScreen(
 
     BackHandler(onBack=onBack)
 
-    //val campsites by vm.ownerCampsites.collectAsStateWithLifecycle()      //actual
-    val campsites by vm.specificOwnerSite(ownerID = "8bkEYENWDCWqz4mRcdTnWGeLmbv2").collectAsStateWithLifecycle()   //temporary just to see the 'manage campsites' view when campsites are actually implemented
-
+    val campsites by vm.ownerCampsites.collectAsStateWithLifecycle()      //actual
 
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -92,7 +90,7 @@ fun OwnerSelectedLotteryScreen(
                 SmallButtonPrimary(text = "Edit settings", onClick = { onUpdate(lottery.id) } )
                 SmallButtonPrimary(
                     text = "View entrants",
-                    onClick = { onViewWaitlist(lottery.id) })    //view waitlist (US 02.09.01)
+                    onClick = { onViewWaitlist(lottery.id) })
             }
         }
 
