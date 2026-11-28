@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import com.example.rl_v1.search.filterBy
 import java.time.LocalDate
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * connects campsite and reservation screens to Firestore.
@@ -37,6 +38,7 @@ class CampsiteViewModel(
     private val campsiteRepo: CampsiteRepository = FirestoreCampsiteRepository(),
     private val reservationRepo: ReservationRepository = FirestoreReservationRepository(),
     private val lotteryRepo: LotteryRepository = FirestoreLotteryRepository(),
+    removedOwnerIds: Flow<Set<String>> = emptyFlow(),
     private val userId: String = requireNotNull(
         FirebaseAuth.getInstance().currentUser?.uid
     ) { "sign in before creating CampsiteViewModel" }
@@ -71,9 +73,19 @@ class CampsiteViewModel(
         _searchQuery.value = query
     }
 
-    /** all campsites narrowed by the search text. */
+    private val activeRemovedOwnerIds: StateFlow<Set<String>> = removedOwnerIds
+        .asState(emptySet())
+
+    /** Campsites visible to entrants/browsing after hiding campsites of REMOVED owners. */
+    val visibleCampsites: StateFlow<List<Campsite>> =
+        combine(allCampsites, activeRemovedOwnerIds) { campsites, removedIds ->
+            if (removedIds.isEmpty()) campsites
+            else campsites.filterNot { it.ownerId in removedIds }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Campsites narrowed by search text (excludes campsites of REMOVED owners). */
     val searchedCampsites: StateFlow<List<Campsite>> =
-        combine(allCampsites, _searchQuery) { list, query -> list.search(query) }
+        combine(visibleCampsites, _searchQuery) { list, query -> list.search(query) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _filters = MutableStateFlow(Filters())

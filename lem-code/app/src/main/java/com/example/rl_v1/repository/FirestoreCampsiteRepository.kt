@@ -7,13 +7,17 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import com.example.rl_v1.model.UserProfile
+import com.example.rl_v1.model.UserRole
+import com.example.rl_v1.model.UserStatus
 
 /**
  * saves and observes campsite listings in Cloud Firestore.
  * the listing updates, deletion and pagination are not implemented yet.
  */
 class FirestoreCampsiteRepository(
-    private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
+    private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val userRepository: UserRepository = FirestoreUserRepository(),
 ) : CampsiteRepository {
 
     private val campsites = firestore.collection("campsites")
@@ -27,6 +31,9 @@ class FirestoreCampsiteRepository(
             "New campsites start without ratings"
         }
 
+        val ownerProfile = requireActiveOwnerProfile(campsite.ownerId)
+        require(ownerProfile.userId == campsite.ownerId) { "Owner profile mismatch" }
+
         val document = campsites.document()
         val savedCampsite = campsite.copy(id = document.id)
 
@@ -37,6 +44,7 @@ class FirestoreCampsiteRepository(
     /** updates the editable details of a listing, only if the owner matches. */
     override suspend fun updateCampsite(campsite: Campsite, ownerId: String) {
         require(campsite.id.isNotBlank()) { "A campsite id is required" }
+        require(ownerId.isNotBlank()) { "An owner is required" }
         validateDetails(campsite)
 
         val document = campsites.document(campsite.id)
@@ -46,6 +54,8 @@ class FirestoreCampsiteRepository(
         require(snapshot.getString("ownerId") == ownerId) {
             "You can only edit your own campsites"
         }
+
+        requireActiveOwnerProfile(ownerId)
 
         // Only editable fields are written: id, ownerId, rating and ratingCount stay as they are.
         document.update(
@@ -64,6 +74,22 @@ class FirestoreCampsiteRepository(
                 "availability" to campsite.availability
             )
         ).await()
+    }
+
+    private suspend fun requireActiveOwnerProfile(ownerId: String): UserProfile {
+        val profile = userRepository.findExistingUser(ownerId).getOrElse { error ->
+            throw IllegalStateException("Could not verify owner profile: ${error.message}", error)
+        }
+        val existingProfile = requireNotNull(profile) {
+            "Campsite owner profile not found"
+        }
+        require(existingProfile.status == UserStatus.ACTIVE) {
+            "Campsite owner account is not active (status: ${existingProfile.status.name})"
+        }
+        require(existingProfile.hasRole(UserRole.OWNER)) {
+            "User does not have the OWNER role"
+        }
+        return existingProfile
     }
 
     private fun validateDetails(campsite: Campsite) {

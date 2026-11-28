@@ -22,6 +22,7 @@ import com.example.rl_v1.ui.theme.screens.CampsiteEditScreen
 import com.example.rl_v1.ui.theme.screens.CampsiteRegistrationScreen
 import com.example.rl_v1.ui.theme.screens.LotteryRegistrationScreen
 import com.example.rl_v1.ui.theme.screens.activity.ActivityScreen
+import com.example.rl_v1.ui.theme.screens.admin.AdminProfilesScreen
 import com.example.rl_v1.ui.theme.screens.admin.AdminScreen
 import com.example.rl_v1.ui.theme.screens.explore.CampsiteDetailsScreen
 import com.example.rl_v1.ui.theme.screens.explore.CampsiteSelectScreen
@@ -249,6 +250,37 @@ fun AppNavHost(
             if (isAdmin) {
                 AdminScreen(
                     onManageProfiles = { navController.navigate(Routes.ADMIN_PROFILES) }
+                )
+            }
+        }
+
+        composable(Routes.ADMIN_PROFILES) {
+            val allUsers by userViewModel.allUsers.collectAsStateWithLifecycle()
+            val isLoadingUsers by userViewModel.isLoadingUsers.collectAsStateWithLifecycle()
+            val usersErrorMessage by userViewModel.usersErrorMessage.collectAsStateWithLifecycle()
+            val allCampsites by vm.allCampsites.collectAsStateWithLifecycle()
+
+            LaunchedEffect(isAdmin, userUiState.isLoading) {
+                if (!userUiState.isLoading && !isAdmin) {
+                    navController.navigate(BottomTab.Explore.name) {
+                        popUpTo(BottomTab.Explore.name) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
+            }
+
+            if (isAdmin) {
+                AdminProfilesScreen(
+                    users = allUsers,
+                    allCampsites = allCampsites,
+                    currentUserId = currentProfile?.userId,
+                    isLoading = isLoadingUsers,
+                    errorMessage = usersErrorMessage,
+                    onLoadUsers = { userViewModel.loadAllUsers() },
+                    onToggleRemoved = { targetUserId, removed, onResult ->
+                        userViewModel.setProfileRemovedByAdmin(targetUserId, removed, onResult)
+                    },
+                    onBack = { navController.popBackStack() }
                 )
             }
         }
