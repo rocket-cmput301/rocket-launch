@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.rl_v1.model.Reservation
 import com.example.rl_v1.ui.theme.components.CampsiteCard
+import com.example.rl_v1.ui.theme.components.CampsiteQrCode
 import com.example.rl_v1.ui.theme.components.Header1
 import com.example.rl_v1.ui.theme.components.PrimaryClickableText
 import com.example.rl_v1.ui.theme.components.PrimaryTextBox
@@ -38,7 +39,8 @@ import java.util.Locale
 
 /**
  * Owner overview (Fig. 13): the signed-in user's campsites with their booked
- * dates, and the active, past and cancelled reservations made on them. Tapping a campsite opens its edit screen.
+ * dates and QR code, and the active, past and cancelled reservations made on them.
+ * Tapping a campsite opens its edit screen.
  */
 @Composable
 fun OwnerCampsitesScreen(
@@ -132,6 +134,15 @@ fun OwnerCampsitesScreen(
                     value = bookedDatesFor(campsite.id, reservations),
                     label = "BOOKED DATES"
                 )
+
+                // Each campsite's QR code is hidden until the owner asks for it.
+                var showQr by remember { mutableStateOf(false) }
+                if (showQr) {
+                    SmallButtonPrimary("Hide QR code", onClick = { showQr = false })
+                    CampsiteQrCode(campsite.id, Modifier.align(Alignment.CenterHorizontally))
+                } else {
+                    SmallButtonPrimary("Show QR code", onClick = { showQr = true })
+                }
             }
         }
 
