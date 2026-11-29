@@ -123,7 +123,7 @@ fun CampsiteDetailsScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 16.dp)
     ) {
-        // Back arrow, same as AccessibilityScreen.
+        // Back arrow
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -169,7 +169,7 @@ fun CampsiteDetailsScreen(
             }
         }
 
-        // Guests chip, then the campsite's tags.
+        // Guest count then campsite tags
         val tags = campsite.geographicFeature
             .map { it.trim() }
             .filter { it.isNotEmpty() }
