@@ -41,7 +41,8 @@ service cloud.firestore {
         && d.get('availableFrom', '') is string
         && d.get('availableTo', '') is string
         && (d.get('availability', null) == null || d.get('availability', null) is map)
-        && (d.get('imageUrl', null) == null || d.get('imageUrl', null) is string);
+        && (d.get('imageUrl', null) == null || d.get('imageUrl', null) is string)
+	&& d.get('status', 'ACTIVE') in ['ACTIVE', 'REMOVED'];
     }
 
     function validLocation(d) {
@@ -49,8 +50,7 @@ service cloud.firestore {
         && (d.get('latitude', null) == null
             || (d.latitude is number && d.latitude >= -90 && d.latitude <= 90))
         && (d.get('longitude', null) == null
-            || (d.longitude is number && d.longitude >= -180 && d.longitude <= 180))
-	&& d.get('status', 'ACTIVE') in ['ACTIVE', 'REMOVED'];
+            || (d.longitude is number && d.longitude >= -180 && d.longitude <= 180));
     }
 
     match /campsites/{campsiteId} {
