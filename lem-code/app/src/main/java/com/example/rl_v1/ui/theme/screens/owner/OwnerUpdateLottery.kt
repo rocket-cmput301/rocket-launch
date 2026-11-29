@@ -231,6 +231,16 @@ fun OwnerLotteryUpdateScreen(
                 val selectedSitesObjects = campsites.filter { it.id in selectedCampsites }
                 println("sel: ${selectedSitesObjects}")
 
+                //keep the campsites other owners added to this shared lottery (US 02.04.02);
+                //this screen only lists your own campsites, so saving would otherwise remove theirs
+                val newCampsiteIDs = selectedSitesObjects.map { it.id }.toMutableList()
+                val myCampsiteIDs = campsites.map { it.id }
+                for (id in targetLottery.campsiteIds) {
+                    if (id !in myCampsiteIDs) {
+                        newCampsiteIDs.add(id)
+                    }
+                }
+
                 //validate the new info
                 error = when {
                     registrationPeriod.startDate.isBlank() || registrationPeriod.endDate.isBlank() || registrationPeriod.startDate == "INVALID" || registrationPeriod.endDate == "INVALID" -> "Enter a valid and complete registration date."
@@ -244,7 +254,7 @@ fun OwnerLotteryUpdateScreen(
                 if (error == null){
                     vm.callUpdateLottery(
                         lotteryID = targetLottery.id,
-                        newCampsiteIDs = selectedSitesObjects.map { it.id },
+                        newCampsiteIDs = newCampsiteIDs,
                         newRegistrationPeriod = registrationPeriod,
                         newBookingPeriod = bookingPeriod,
                         newMaxWinners = numWinners.toInt(),

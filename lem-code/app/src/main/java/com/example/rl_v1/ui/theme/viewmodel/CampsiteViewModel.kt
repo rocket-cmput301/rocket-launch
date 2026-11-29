@@ -25,9 +25,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import com.example.rl_v1.search.filterBy
+import com.example.rl_v1.ui.theme.screens.owner.lotteriesToJoin
 import java.time.LocalDate
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -299,6 +301,26 @@ class CampsiteViewModel(
         .observeLotteriesByOwner(ownerId = userId)                        //actual
         .asState(emptyList())
 
+    /** Open lotteries made by other owners that this owner could add campsites to (US 02.04.02) */
+    val lotteriesToJoin: StateFlow<List<Lottery>> = lotteryRepo
+        .observeAllLotteries()
+        .map { lotteries -> lotteriesToJoin(lotteries, userId, LocalDate.now()) }
+        .asState(emptyList())
+
+    /** Adds the chosen campsites of this owner to another owner's lottery (US 02.04.02) */
+    fun callAddCampsitesToLottery(lotteryID: String, campsiteIDs: List<String>) {
+        viewModelScope.launch {
+            try {
+                lotteryRepo.addCampsitesToLottery(lotteryID, userId, campsiteIDs)
+                _message.value = "Added your campsites to the lottery"
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _message.value = "Could not add campsites: ${error.message}"
+            }
+        }
+    }
+
     //-------------- LOTTERY CALL FUNCTIONS; functions that bridge the FirestoreLotteryRepository and a separate Composable file --------------
     fun callJoinLottery(campID: String){
         viewModelScope.launch {
@@ -364,7 +386,7 @@ class CampsiteViewModel(
         viewModelScope.launch {
             try{
                 lotteryRepo.publishLottery(
-                    Lottery(id="",  campsiteIds = campsiteIDs, ownerId = userId, registrationPeriod = registrationPeriod, bookingPeriod = bookingPeriod, maxWinners = maxWinners, capacity = capacity)
+                    Lottery(id="",  campsiteIds = campsiteIDs, ownerId = userId, ownerIds = listOf(userId), registrationPeriod = registrationPeriod, bookingPeriod = bookingPeriod, maxWinners = maxWinners, capacity = capacity)
                 )
                 _message.value = "Published Lottery"
             }

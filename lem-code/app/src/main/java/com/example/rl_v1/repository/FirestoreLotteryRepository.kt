@@ -15,6 +15,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -237,7 +238,8 @@ class FirestoreLotteryRepository(
     }
 
     override fun observeLotteriesByOwner(ownerId: String): Flow<List<Lottery>> = callbackFlow{        //not needed by a user story; but needed by Manage Campsites -> Lottery Screen
-        val query = lotteries.whereEqualTo("ownerId", ownerId)
+        // every owner in a lottery is in its ownerIds list, so shared lotteries show up too
+        val query = lotteries.whereArrayContains("ownerIds", ownerId)
         val listener = query.addSnapshotListener { snapshot, error ->
             if (error != null){
                 close(error)
@@ -250,6 +252,19 @@ class FirestoreLotteryRepository(
             }
         }
         awaitClose { listener.remove() }
+    }
+
+    override suspend fun addCampsitesToLottery(lotteryId: String, ownerId: String, campsiteIds: List<String>) {
+        require(campsiteIds.isNotEmpty()) { "Select at least one of your campsites." }
+
+        // arrayUnion adds to the lists without removing what the other owners already put in.
+        // It takes each id separately, so the * passes the list's items one by one.
+        lotteries.document(lotteryId).update(
+            mapOf(
+                "campsiteIds" to FieldValue.arrayUnion(*campsiteIds.toTypedArray()),
+                "ownerIds" to FieldValue.arrayUnion(ownerId)
+            )
+        ).await()
     }
 
     override fun observeWaitlistUsersByOwner(lotteryId: String, ownerId: String): Flow<List<WaitlistEntry>> = callbackFlow {

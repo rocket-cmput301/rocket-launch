@@ -33,6 +33,7 @@ import com.example.rl_v1.ui.theme.screens.inbox.InboxScreen
 import com.example.rl_v1.ui.theme.screens.owner.OwnerLotteryUpdateScreen
 import com.example.rl_v1.ui.theme.screens.owner.OwnerCampsitesScreen
 import com.example.rl_v1.ui.theme.screens.owner.OwnerLotteryListScreen
+import com.example.rl_v1.ui.theme.screens.owner.OwnerJoinLotteryScreen
 import com.example.rl_v1.ui.theme.screens.owner.OwnerSelectedLotteryScreen
 import com.example.rl_v1.ui.theme.screens.profile.AccessibilityScreen
 import com.example.rl_v1.ui.theme.screens.profile.PersonalInfo
@@ -197,9 +198,16 @@ fun AppNavHost(
                 onPublish = { navController.navigate(Routes.CAMPSITE_REGISTRATION) },
                 onEdit = { id -> navController.navigate("${Routes.OWNER_EDIT}/$id") },
                 onCreateLottery = { navController.navigate(Routes.LOTTERY_REGISTER)},
+                onJoinLottery = { navController.navigate(Routes.LOTTERY_JOIN) },
                 onViewWaitlist = { lotId -> navController.navigate("${Routes.LOTTERY_WAITLIST}/$lotId") },
                 onUpdate = { lotId -> navController.navigate("${Routes.LOTTERY_UPDATE}/$lotId")},
                 onViewDetails = {lotId -> navController.navigate("${Routes.LOTTERY_DETAILS}/$lotId") }
+            )
+        }
+        composable(Routes.LOTTERY_JOIN) {
+            OwnerJoinLotteryScreen(
+                vm = vm,
+                onBack = { navController.popBackStack() }
             )
         }
         composable("${Routes.OWNER_EDIT}/{id}", arguments = idArgument) { entry ->      //campsite edit
