@@ -24,7 +24,7 @@ class InboxScreenTest {
 
     @Test fun showsOnlyMySavedNotices() {
         val notices = FakeNotificationRepository(listOf(selected, someoneElses))
-        composeRule.setContent { InboxScreen(fakeViewModel(notifications = notices)) }
+        composeRule.setContent { InboxScreen(fakeViewModel(notifications = notices), onMessage = {}) }
 
         composeRule.waitUntil(5000) {
             composeRule.onAllNodesWithText("SELECTED").fetchSemanticsNodes().isNotEmpty()
@@ -35,7 +35,7 @@ class InboxScreenTest {
 
     @Test fun dismissHidesTheNoticeButKeepsItSaved() {
         val notices = FakeNotificationRepository(listOf(selected))
-        composeRule.setContent { InboxScreen(fakeViewModel(notifications = notices)) }
+        composeRule.setContent { InboxScreen(fakeViewModel(notifications = notices), onMessage = {}) }
 
         composeRule.waitUntil(5000) {
             composeRule.onAllNodesWithText("Dismiss").fetchSemanticsNodes().isNotEmpty()
@@ -63,7 +63,7 @@ class InboxScreenTest {
     }
 
     @Test fun emptyInboxSaysSo() {
-        composeRule.setContent { InboxScreen(fakeViewModel()) }
+        composeRule.setContent { InboxScreen(fakeViewModel(), onMessage = {}) }
 
         composeRule.onNodeWithText("No notifications yet", substring = true).assertIsDisplayed()
     }

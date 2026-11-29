@@ -18,6 +18,9 @@ import com.example.rl_v1.repository.FirestoreNotificationRepository
 import com.example.rl_v1.repository.NotificationRepository
 import com.example.rl_v1.repository.FirestoreReservationRepository
 import com.example.rl_v1.repository.LotteryRepository
+import com.example.rl_v1.repository.FirestoreMessageRepository
+import com.example.rl_v1.repository.MessageRepository
+import com.example.rl_v1.model.Message
 import com.example.rl_v1.repository.ReservationRepository
 import com.example.rl_v1.repository.cancelError
 import com.example.rl_v1.repository.stayNights
@@ -61,7 +64,9 @@ class CampsiteViewModel(
         FirebaseAuth.getInstance().currentUser?.uid
     ) { "sign in before creating CampsiteViewModel" },
     private val notificationRepo: NotificationRepository = FirestoreNotificationRepository(),
+    private val messageRepo: MessageRepository = FirestoreMessageRepository(),
     imageUploader: ImageUploader? = null
+
 ) : ViewModel() {
 
     /** Uploads campsite photos; created only when first needed, so tests without Firebase Storage still work. */
@@ -342,6 +347,23 @@ class CampsiteViewModel(
         }
     }
 
+    /** The messages about [reservationId] between its owner and entrant, updated live (US 02.06.01). */
+    fun messagesFor(reservationId: String): Flow<List<Message>> =
+        messageRepo.observeMessages(reservationId, userId)
+
+    /** Sends [text] to the other person on [reservation]; calls [onSent] if it worked. */
+    fun sendMessage(reservation: Reservation, text: String, onSent: () -> Unit = {}) {
+        viewModelScope.launch {
+            val result = messageRepo.sendMessage(reservation, userId, text)
+            if (result.isSuccess) {
+                _message.value = null
+                onSent()
+            } else {
+                _message.value = "Could not send: ${result.exceptionOrNull()?.message}"
+            }
+        }
+    }
+
     /** True if the current user can still cancel [reservation]. */
     fun canCancel(reservation: Reservation): Boolean =
         cancelError(reservation, userId, LocalDate.now().toString()) == null
@@ -460,6 +482,20 @@ class CampsiteViewModel(
         viewModelScope.launch {
             val lotID = lotteryRepo.getLotteryID(campID = campID)
             lotteryRepo.selectWinners(lotteryId = lotID.toString())
+        }
+    }
+
+    /** Called when the app opens: draws winners for lotteries whose registration period has ended (US 02.05.01) */
+    fun callDrawEndedLotteries() {
+        viewModelScope.launch {
+            try {
+                lotteryRepo.drawEndedLotteries(LocalDate.now())
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // the next app open tries again, so just log it
+                println("Could not draw ended lotteries: ${error.message}")
+            }
         }
     }
 

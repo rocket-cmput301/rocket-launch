@@ -32,6 +32,7 @@ import com.example.rl_v1.ui.theme.screens.explore.CampsiteSelectScreen
 import com.example.rl_v1.ui.theme.screens.explore.ExploreScreen
 import com.example.rl_v1.ui.theme.screens.explore.MakeFilterScreen
 import com.example.rl_v1.ui.theme.screens.inbox.InboxScreen
+import com.example.rl_v1.ui.theme.screens.inbox.ConversationScreen
 import com.example.rl_v1.ui.theme.screens.owner.OwnerLotteryUpdateScreen
 import com.example.rl_v1.ui.theme.screens.owner.OwnerCampsitesScreen
 import com.example.rl_v1.ui.theme.screens.owner.OwnerLotteryListScreen
@@ -208,6 +209,7 @@ fun AppNavHost(
                 onEdit = { id -> navController.navigate("${Routes.OWNER_EDIT}/$id") },
                 onCreateLottery = { navController.navigate(Routes.LOTTERY_REGISTER)},
                 onJoinLottery = { navController.navigate(Routes.LOTTERY_JOIN) },
+                onMessage = { id -> navController.navigate("${Routes.CONVERSATION}/$id") },
                 onViewWaitlist = { lotId -> navController.navigate("${Routes.LOTTERY_WAITLIST}/$lotId") },
                 onUpdate = { lotId -> navController.navigate("${Routes.LOTTERY_UPDATE}/$lotId")},
                 onViewDetails = {lotId -> navController.navigate("${Routes.LOTTERY_DETAILS}/$lotId") }
@@ -270,7 +272,8 @@ fun AppNavHost(
                     onViewWaitlist = {lotId -> navController.navigate("${Routes.LOTTERY_WAITLIST}/$lotId")},
                     onSend = {
                         //TODO: send announcement (US 02.10.01)
-                    }
+                    },
+                    onMessage = { id -> navController.navigate("${Routes.CONVERSATION}/$id") }
                 )
             }
         }
@@ -408,7 +411,25 @@ fun AppNavHost(
             )
 
         }
-        composable(BottomTab.Inbox.name) { InboxScreen(vm) }
+        composable(BottomTab.Inbox.name) {
+            InboxScreen(vm, onMessage = { id -> navController.navigate("${Routes.CONVERSATION}/$id") })
+        }
+        composable("${Routes.CONVERSATION}/{id}", arguments = idArgument) { entry ->      //owner and entrant messages (US 02.06.01)
+            val id = entry.arguments?.getString("id")
+            val asOwner by vm.ownerReservations.collectAsStateWithLifecycle()
+            val asEntrant by vm.entrantReservations.collectAsStateWithLifecycle()
+            val all by vm.allCampsites.collectAsStateWithLifecycle()
+            val reservation = (asOwner + asEntrant).firstOrNull { it.id == id }
+            if (reservation != null) {
+                val campsiteName = all.firstOrNull { it.id == reservation.campsiteId }?.name ?: "Campsite"
+                ConversationScreen(
+                    vm = vm,
+                    reservation = reservation,
+                    campsiteName = campsiteName,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+        }
         composable(BottomTab.Profile.name) {
             ProfileScreen(
                 profile = currentProfile,

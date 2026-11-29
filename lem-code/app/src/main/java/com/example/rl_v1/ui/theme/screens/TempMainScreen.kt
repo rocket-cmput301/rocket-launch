@@ -72,6 +72,9 @@ fun TempMainScreen(
         }
     )
 
+    // Each time the app opens, draw winners for any lottery whose registration has ended (US 02.05.01)
+    LaunchedEffect(Unit) { vm.callDrawEndedLotteries() }
+
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route

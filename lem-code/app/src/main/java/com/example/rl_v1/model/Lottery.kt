@@ -16,6 +16,8 @@
  *      - 'OPEN' - The lottery is free to join by Users
  *      - 'FULL' - The lottery has not concluded, but is currently not joinable due to capacity constraints
  *      - 'COMPLETED' - The lottery has already drawn its winners and the window is closed, is only stored for historical purposes
+ * @property drawn True once winners were drawn automatically after registration ended (US 02.05.01), so it only draws once.
+ *      Kept separate from status because the Activity tab only shows winners lotteries that are still 'OPEN'.
  */
 
 package com.example.rl_v1.model
@@ -30,5 +32,6 @@ data class Lottery(
     val maxWinners: Int = 5,
     val capacity: Int? = null,
     var status: String = "OPEN",
+    val drawn: Boolean = false,
 ){
 }

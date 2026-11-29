@@ -16,16 +16,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.clickable
+import com.example.rl_v1.repository.isPast
+import com.example.rl_v1.ui.theme.components.Header1
 import com.example.rl_v1.ui.theme.components.PrimaryClickableText
 import com.example.rl_v1.ui.theme.components.PrimaryTextBox
+import java.time.LocalDate
 import com.example.rl_v1.ui.theme.components.ScreenHeader
 import com.example.rl_v1.ui.theme.theme.DarkGreen
 import com.example.rl_v1.ui.theme.viewmodel.CampsiteViewModel
 
-/** Inbox tab: the entrant's saved lottery and reservation notices, newest first, each with a Dismiss link. */
+/**
+ * Inbox tab: the entrant's saved lottery and reservation notices, newest first, each with a Dismiss link.
+ * Upcoming stays can also be tapped to message the campsite owner (US 02.06.01).
+ */
 @Composable
-fun InboxScreen(vm: CampsiteViewModel) {
+fun InboxScreen(vm: CampsiteViewModel, onMessage: (reservationId: String) -> Unit) {
     val notices by vm.notifications.collectAsStateWithLifecycle()
+    val reservations by vm.entrantReservations.collectAsStateWithLifecycle()
+    val campsites by vm.allCampsites.collectAsStateWithLifecycle()
+
+    // stays that are still coming up or happening now; past and cancelled ones can't be messaged
+    val today = LocalDate.now().toString()
+    val upcoming = reservations.filter { !isPast(it, today) }
 
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -41,6 +54,18 @@ fun InboxScreen(vm: CampsiteViewModel) {
                 PrimaryTextBox(value = notice.message, label = notice.type, Modifier.fillMaxWidth())
                 PrimaryClickableText(text = "Dismiss", textColor = DarkGreen, onClick = { vm.dismiss(notice.id) })
             }
+        }
+
+        if (upcoming.isNotEmpty()) {
+            item { Header1("Messages") }
+        }
+        items(upcoming, key = { "message_" + it.id }) { reservation ->      // "message_" so it can't match a notice's key
+            val campsiteName = campsites.firstOrNull { it.id == reservation.campsiteId }?.name ?: "Campsite"
+            PrimaryTextBox(
+                value = "$campsiteName · ${reservation.checkInDate} to ${reservation.checkOutDate}",
+                label = "MESSAGE THE OWNER",
+                modifier = Modifier.fillMaxWidth().clickable { onMessage(reservation.id) }
+            )
         }
     }
 }
