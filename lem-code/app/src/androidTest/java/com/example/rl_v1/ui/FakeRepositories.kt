@@ -9,6 +9,8 @@ import com.example.rl_v1.model.WaitlistEntry
 import com.example.rl_v1.repository.CampsiteRepository
 import com.example.rl_v1.repository.FirestoreLotteryRepository
 import com.example.rl_v1.repository.LotteryRepository
+import com.example.rl_v1.model.Message
+import com.example.rl_v1.repository.MessageRepository
 import com.example.rl_v1.repository.NotificationRepository
 import com.example.rl_v1.repository.ReservationRepository
 import com.example.rl_v1.ui.theme.viewmodel.CampsiteViewModel
@@ -178,6 +180,10 @@ class FakeLotteryRepository(
         TODO("Not yet implemented")
     }
 
+    override suspend fun drawEndedLotteries(today: java.time.LocalDate): Int {
+        return 0        // the UI tests have no lotteries to draw
+    }
+
     override suspend fun updateAndCheckStatus(lotteryDocument: DocumentReference): Boolean {
         TODO("Not yet implemented")
     }
@@ -228,12 +234,29 @@ val testReservation = Reservation(
     totalPrice = 130.0
 )
 
+/** Keeps messages in a list instead of Firestore. */
+class FakeMessageRepository : MessageRepository {
+
+    val messages = MutableStateFlow(listOf<Message>())
+
+    override suspend fun sendMessage(reservation: Reservation, senderId: String, text: String): Result<Message> {
+        val message = Message(id = "msg${messages.value.size}", reservationId = reservation.id, senderId = senderId, text = text)
+        messages.value = messages.value + message
+        return Result.success(message)
+    }
+
+    override fun observeMessages(reservationId: String, userId: String): Flow<List<Message>> {
+        return messages
+    }
+}
+
 /** A view model that uses the fake repositories and a made up user id. */
 fun fakeViewModel(
     campsites: FakeCampsiteRepository = FakeCampsiteRepository(listOf(hintonPines, lakeView)),
     reservations: FakeReservationRepository = FakeReservationRepository(emptyList()),
     lotteries: FakeLotteryRepository = FakeLotteryRepository(),
-    notifications: FakeNotificationRepository = FakeNotificationRepository()
+    notifications: FakeNotificationRepository = FakeNotificationRepository(),
+    messages: FakeMessageRepository = FakeMessageRepository()
 ): CampsiteViewModel {
-    return CampsiteViewModel(campsites, reservations, lotteries, userId = "test-user", notificationRepo = notifications)
+    return CampsiteViewModel(campsites, reservations, lotteries, userId = "test-user", notificationRepo = notifications, messageRepo = messages)
 }
