@@ -9,7 +9,12 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import com.google.firebase.firestore.DocumentSnapshot
 
+/**
+ * Contains the user profiles in the application. Allows for moderation and profile customization
+ * @param firestore The Firebase Firestore instance.
+ */
 class FirestoreUserRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) : UserRepository {
@@ -193,4 +198,44 @@ class FirestoreUserRepository(
         createUserProfile(defaultProfile).getOrThrow()
         return defaultProfile
     }
+}
+
+/**
+ * Maps a Firestore [DocumentSnapshot] into a [UserProfile], safely handling missing fields,
+ * invalid role strings, and legacy `isDeleted` flags so a single malformed field does not fail
+ * profile loading.
+ */
+private fun DocumentSnapshot.toUserProfile(fallbackUserId: String = id): UserProfile {
+    val resolvedUserId = getString("userId")?.takeIf { it.isNotBlank() } ?: fallbackUserId
+
+    // Firestore stores arrays as List<*>; convert known enum names safely.
+    val rawRoles = get("role") as? List<*>
+    val parsedRoles = rawRoles
+        ?.mapNotNull { item ->
+            val roleName = item as? String ?: return@mapNotNull null
+            runCatching { UserRole.valueOf(roleName) }.getOrNull()
+        }
+        ?.distinct()
+        ?.ifEmpty { listOf(UserRole.ENTRANT) }
+        ?: listOf(UserRole.ENTRANT)
+
+    val rawStatus = getString("status")
+    val parsedStatus = rawStatus
+        ?.let { statusName -> runCatching { UserStatus.valueOf(statusName) }.getOrNull() }
+        ?: if (getBoolean("isDeleted") == true) {
+            UserStatus.DELETED
+        } else {
+            UserStatus.ACTIVE
+        }
+
+    return UserProfile(
+        userId = resolvedUserId,
+        name = getString("name") ?: "",
+        email = getString("email") ?: "",
+        phone = getString("phone") ?: "",
+        role = parsedRoles,
+        photoUrl = getString("photoUrl"),
+        notificationsEnabled = getBoolean("notificationsEnabled") ?: true,
+        status = parsedStatus
+    )
 }

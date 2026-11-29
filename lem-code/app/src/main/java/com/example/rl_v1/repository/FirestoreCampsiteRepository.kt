@@ -1,6 +1,7 @@
 package com.example.rl_v1.repository
 
 import com.example.rl_v1.model.Campsite
+import com.example.rl_v1.model.CampsiteStatus
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.channels.awaitClose
@@ -10,10 +11,13 @@ import kotlinx.coroutines.tasks.await
 import com.example.rl_v1.model.UserProfile
 import com.example.rl_v1.model.UserRole
 import com.example.rl_v1.model.UserStatus
+import com.google.firebase.firestore.DocumentSnapshot
 
 /**
  * saves and observes campsite listings in Cloud Firestore.
  * the listing updates, deletion and pagination are not implemented yet.
+ * @param firestore the Cloud Firestore instance.
+ * @param userRepository the repository for user profiles.
  */
 class FirestoreCampsiteRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
@@ -146,8 +150,7 @@ class FirestoreCampsiteRepository(
                 } else if (snapshot != null) {
                     try {
                         val listings = snapshot.documents.mapNotNull { document ->
-                            document.toObject(Campsite::class.java)
-                                ?.copy(id = document.id)
+                            document.toCampsiteOrNull()
                         }
 
                         trySend(listings)
@@ -161,4 +164,34 @@ class FirestoreCampsiteRepository(
                 listener.remove()
             }
         }
+
+    override suspend fun setCampsiteRemovedByAdmin(campsiteId: String, removed: Boolean) {
+        require(campsiteId.isNotBlank()) { "A campsite id is required" }
+
+        val document = campsites.document(campsiteId)
+        val snapshot = document.get().await()
+        require(snapshot.exists()) { "This campsite no longer exists" }
+
+        val targetStatus = if (removed) CampsiteStatus.REMOVED else CampsiteStatus.ACTIVE
+        document.update("status", targetStatus.name).await()
+    }
+}
+
+/**
+ * Helper method that converts a Firestore [DocumentSnapshot] to a [Campsite] object.
+ * Initializes the status of old campsites to [CampsiteStatus.ACTIVE].
+ */
+private fun DocumentSnapshot.toCampsiteOrNull(): Campsite? {
+    val parsed = toObject(Campsite::class.java) ?: return null
+    val rawStatus = getString("status")?.trim()?.uppercase()
+    val resolvedStatus = when (rawStatus) {
+        null, "" -> CampsiteStatus.ACTIVE
+        CampsiteStatus.REMOVED.name -> CampsiteStatus.REMOVED
+        CampsiteStatus.ACTIVE.name -> CampsiteStatus.ACTIVE
+        else -> CampsiteStatus.ACTIVE
+    }
+    return parsed.copy(
+        id = id,
+        status = resolvedStatus
+    )
 }

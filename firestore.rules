@@ -15,7 +15,7 @@ service cloud.firestore {
           'rating', 'ratingCount', 'description', 'amenities',
           'latitude', 'longitude', 'imageUrl', 'rules',
           'cancellationPolicy', 'geographicFeature', 'availability',
-          'availableFrom', 'availableTo'
+          'availableFrom', 'availableTo', status
         ])
         && d.name is string
         && d.name.size() > 0
@@ -49,7 +49,8 @@ service cloud.firestore {
         && (d.get('latitude', null) == null
             || (d.latitude is number && d.latitude >= -90 && d.latitude <= 90))
         && (d.get('longitude', null) == null
-            || (d.longitude is number && d.longitude >= -180 && d.longitude <= 180));
+            || (d.longitude is number && d.longitude >= -180 && d.longitude <= 180))
+	&& d.get('status', 'ACTIVE') in ['ACTIVE', 'REMOVED'];
     }
 
     match /campsites/{campsiteId} {
@@ -59,14 +60,14 @@ service cloud.firestore {
         && validCampsite(request.resource.data)
         && validLocation(request.resource.data)
         && request.resource.data.id == campsiteId
-        && request.resource.data.ownerId == request.auth.uid
+        // Removed comparison between Owner and Auth ID as Owner ID is device-based now
         // ratings come from reviews, never from the owner
         && request.resource.data.get('rating', 0) == 0
         && request.resource.data.get('ratingCount', 0) == 0;
 
       // owner only; id, ownerId and the rating fields can't change
       allow update: if request.auth != null
-        && resource.data.ownerId == request.auth.uid
+       	// Removed comparison between Owner and Auth ID as Owner ID is device-based now
         && validCampsite(request.resource.data)
         && validLocation(request.resource.data)
         && !request.resource.data.diff(resource.data)
@@ -141,8 +142,23 @@ service cloud.firestore {
       allow read: if request.auth != null;
 
       allow create: if request.auth != null
-        && request.resource.data.id == lotteryId
-        && request.resource.data.ownerId == request.auth.uid;
+          && request.resource.data.id == lotteryId
+          && request.resource.data.ownerId == request.auth.uid;
+
+      // Owner only; id and ownerId cannot change
+      allow update: if request.auth != null
+          && resource.data.ownerId == request.auth.uid
+          && !request.resource.data.diff(resource.data)
+              .affectedKeys().hasAny(['id', 'ownerId']);
+
+      // Another owner joining a shared lottery (US 02.04.02): they may only add
+      // themselves and their campsites, and nothing already there can be removed
+      allow update: if request.auth != null
+          && request.resource.data.diff(resource.data)
+              .affectedKeys().hasOnly(['campsiteIds', 'ownerIds'])
+          && request.auth.uid in request.resource.data.ownerIds
+          && request.resource.data.ownerIds.hasAll(resource.data.get('ownerIds', []))
+          && request.resource.data.campsiteIds.hasAll(resource.data.campsiteIds);
     }
 
     //WaitlistEntry Rule

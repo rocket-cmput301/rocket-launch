@@ -21,4 +21,9 @@ object Routes {
     const val REGISTRATION = "registration"
     const val DEACTIVATED_ACCOUNT = "deactivated_account"
     const val ADMIN_PROFILES = "admin_profiles"
+    const val ADMIN_CAMPSITES = "admin_campsites"
+    const val ADMIN_IMAGES = "admin_images"
+    const val ADMIN_RATINGS = "admin_ratings"
+    const val ADMIN_NOTIFICATION_LOGS = "notification_logs"
+    const val ADMIN_MESSAGE_LOGS = "message_logs"
 }

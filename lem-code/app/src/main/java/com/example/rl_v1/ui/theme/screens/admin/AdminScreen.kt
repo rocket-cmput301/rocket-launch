@@ -60,12 +60,12 @@ fun AdminScreen(
             Header1("Users & Moderation")
         }
 
-        item {
-            LargeButtonPrimary(
-                text = "Manage profiles",
-                onClick = onManageProfiles
-            )
-        }
+//        item {
+//            LargeButtonPrimary(
+//                text = "Manage User & Owner Profiles",
+//                onClick = onManageProfiles
+//            )
+//        }
 
         item {
             ClickablePrimaryTextBox(
@@ -76,10 +76,19 @@ fun AdminScreen(
             )
         }
 
+//        item {
+//            LargeButtonSecondary(
+//                text = "Browse & Remove Campsites",
+//                onClick = onManageCampsites
+//            )
+//        }
+
         item {
-            LargeButtonSecondary(
-                text = "Browse & remove campsites",
-                onClick = onManageCampsites
+            ClickablePrimaryTextBox(
+                value = "Browse & Remove Campsites >",
+                label = "Campsites",
+                onClick = onManageCampsites,
+                modifier = Modifier.fillMaxWidth()
             )
         }
 
