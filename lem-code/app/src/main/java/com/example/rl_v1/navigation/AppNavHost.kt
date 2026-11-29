@@ -24,6 +24,8 @@ import com.example.rl_v1.ui.theme.screens.CampsiteEditScreen
 import com.example.rl_v1.ui.theme.screens.CampsiteRegistrationScreen
 import com.example.rl_v1.ui.theme.screens.LotteryRegistrationScreen
 import com.example.rl_v1.ui.theme.screens.activity.ActivityScreen
+import com.example.rl_v1.ui.theme.screens.admin.AdminCampsitesScreen
+import com.example.rl_v1.ui.theme.screens.admin.AdminProfilesScreen
 import com.example.rl_v1.ui.theme.screens.admin.AdminScreen
 import com.example.rl_v1.ui.theme.screens.explore.CampsiteDetailsScreen
 import com.example.rl_v1.ui.theme.screens.explore.CampsiteSelectScreen
@@ -47,7 +49,14 @@ import com.example.rl_v1.ui.theme.viewmodel.UserViewModel
 
 private val idArgument = listOf(navArgument("id") { type = NavType.StringType })
 
-/** All the app's screens and how to move between them. Starts on the Explore tab. */
+/**
+ * All the app's screens and how to move between them. Starts on the Explore tab.
+ * @param navController The navigation controller.
+ * @param onSignedOutToWelcome Callback for when the user signs out (currently called when profile is deleted/removed).
+ * @param modifier Modifier for styling.
+ * @param vm The campsite view model.
+ * @param userViewModel The user view model.
+ */
 @Composable
 fun AppNavHost(
     navController: NavHostController,
@@ -297,9 +306,92 @@ fun AppNavHost(
 
             if (isAdmin) {
                 AdminScreen(
-                    onManageProfiles = { navController.navigate(Routes.ADMIN_PROFILES) }
+                    onManageProfiles = { navController.navigate(Routes.ADMIN_PROFILES) },
+                    onManageCampsites = { navController.navigate(Routes.ADMIN_CAMPSITES) },
+                    onManageImages = { navController.navigate(Routes.ADMIN_IMAGES) },
+                    onModerateReviewsAndRatings = { navController.navigate(Routes.ADMIN_RATINGS) },
+                    onViewNotificationLogs = { navController.navigate(Routes.ADMIN_NOTIFICATION_LOGS) },
+                    onViewMessageLogs = { navController.navigate(Routes.ADMIN_MESSAGE_LOGS) }
                 )
             }
+        }
+
+        composable(Routes.ADMIN_PROFILES) {
+            val allUsers by userViewModel.allUsers.collectAsStateWithLifecycle()
+            val isLoadingUsers by userViewModel.isLoadingUsers.collectAsStateWithLifecycle()
+            val usersErrorMessage by userViewModel.usersErrorMessage.collectAsStateWithLifecycle()
+            val allCampsites by vm.allCampsites.collectAsStateWithLifecycle()
+
+            LaunchedEffect(isAdmin, userUiState.isLoading) {
+                if (!userUiState.isLoading && !isAdmin) {
+                    navController.navigate(BottomTab.Explore.name) {
+                        popUpTo(BottomTab.Explore.name) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
+            }
+
+            if (isAdmin) {
+                AdminProfilesScreen(
+                    users = allUsers,
+                    allCampsites = allCampsites,
+                    currentUserId = currentProfile?.userId,
+                    isLoading = isLoadingUsers,
+                    errorMessage = usersErrorMessage,
+                    onLoadUsers = { userViewModel.loadAllUsers() },
+                    onToggleRemoved = { targetUserId, removed, onResult ->
+                        userViewModel.setProfileRemovedByAdmin(targetUserId, removed, onResult)
+                    },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+        }
+
+        composable(Routes.ADMIN_CAMPSITES) {
+            val allCampsites by vm.allCampsites.collectAsStateWithLifecycle()
+            val allUsers by userViewModel.allUsers.collectAsStateWithLifecycle()
+            val campsiteMessage by vm.message.collectAsStateWithLifecycle()
+
+            LaunchedEffect(isAdmin, userUiState.isLoading) {
+                if (!userUiState.isLoading && !isAdmin) {
+                    navController.navigate(BottomTab.Explore.name) {
+                        popUpTo(BottomTab.Explore.name) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
+            }
+
+            if (isAdmin) {
+                LaunchedEffect(Unit) {
+                    userViewModel.loadAllUsers()
+                }
+
+                AdminCampsitesScreen(
+                    campsites = allCampsites,
+                    users = allUsers,
+                    statusMessage = campsiteMessage,
+                    onToggleRemoved = { campsiteId, removed, onResult ->
+                        vm.setCampsiteRemovedByAdmin(campsiteId, removed, onResult)
+                    },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+        }
+
+        composable(Routes.ADMIN_IMAGES) {
+
+        }
+
+        composable(Routes.ADMIN_RATINGS) {
+
+        }
+
+        composable(Routes.ADMIN_NOTIFICATION_LOGS) {
+
+        }
+
+        composable(Routes.ADMIN_MESSAGE_LOGS) {
+
         }
 
         /* OTHER TABS
