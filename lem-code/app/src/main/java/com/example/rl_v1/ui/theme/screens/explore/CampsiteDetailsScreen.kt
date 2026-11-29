@@ -1,20 +1,30 @@
 package com.example.rl_v1.ui.theme.screens.explore
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import coil.compose.SubcomposeAsyncImage
 import com.example.rl_v1.model.Campsite
 import com.example.rl_v1.ui.theme.components.LargeButtonPrimary
 import com.example.rl_v1.ui.theme.components.priceText
@@ -37,12 +47,19 @@ fun CampsiteDetailsScreen(
     onBook: (() -> Unit)? = null,
     onJoin: () -> Unit
 ) {
-    // The system back gesture returns to the list instead of closing the app.
     BackHandler(onBack = onBack)
 
     val uriHandler = LocalUriHandler.current
     val latitude = campsite.latitude
     val longitude = campsite.longitude
+
+    val availability = campsite.availability
+    val availabilityText = when {
+        availability == null -> "N/A"
+        availability.startDate.isBlank() -> "N/A"
+        availability.endDate.isBlank() -> availability.startDate
+        else -> "${availability.startDate} - ${availability.endDate}"
+    }
 
     Column(
         Modifier
@@ -51,15 +68,22 @@ fun CampsiteDetailsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        TextButton(onClick = onBack) { Text("Back") }
+        TextButton(onClick = onBack) {
+            Text("Back")
+        }
 
         Text(
             naIfBlank(campsite.name),
             style = MaterialTheme.typography.headlineSmall
         )
 
+        CampsitePhoto(
+            imageUrl = campsite.imageUrl,
+            campsiteName = campsite.name
+        )
+
         DetailSection("Location", naIfBlank(campsite.location))
-        DetailSection("Availability", naIfBlank("${campsite.availability?.startDate} - ${campsite.availability?.endDate}"))
+        DetailSection("Availability", availabilityText)
 
         DetailSection(
             "Rating",
@@ -74,7 +98,6 @@ fun CampsiteDetailsScreen(
         )
 
         DetailSection("Price", priceText(campsite.pricePerNight))
-
         DetailSection("About", naIfBlank(campsite.description))
 
         DetailSection(
@@ -84,36 +107,60 @@ fun CampsiteDetailsScreen(
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Map location", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Map location",
+                style = MaterialTheme.typography.titleMedium
+            )
+
             if (latitude != null && longitude != null) {
-                Text(String.format(Locale.US, "%.5f, %.5f", latitude, longitude))
-                OutlinedButton(onClick = {
-                    try {
-                        uriHandler.openUri(mapsUrl(latitude, longitude))
-                    } catch (e: Exception) {
-                        // No app can open the link; nothing to do.
+                Text(
+                    String.format(
+                        Locale.US,
+                        "%.5f, %.5f",
+                        latitude,
+                        longitude
+                    )
+                )
+
+                OutlinedButton(
+                    onClick = {
+                        try {
+                            uriHandler.openUri(mapsUrl(latitude, longitude))
+                        } catch (e: Exception) {
+                            // No app can open the link.
+                        }
                     }
-                }) { Text("View on map") }
+                ) {
+                    Text("View on map")
+                }
             } else {
                 Text("N/A")
             }
         }
+
         var tags = ""
-        for (tag in campsite.geographicFeature){ tags += "${tag}, " }
+        for (tag in campsite.geographicFeature) {
+            tags += "${tag}, "
+        }
         DetailSection("Tags", naIfBlank(tags))
 
         DetailSection("Rules", naIfBlank(campsite.rules))
-        DetailSection("Cancellation policy", naIfBlank(campsite.cancellationPolicy))
+        DetailSection(
+            "Cancellation policy",
+            naIfBlank(campsite.cancellationPolicy)
+        )
 
         LargeButtonPrimary(
-            //text = if (campsite.lottery?.status == "OPEN") waitlistButtonText else "Waitlist Closed",
             text = "Join Waitlist",
-            onClick = onJoin,       //US 01.01.06, go to activity > lotteries screen
-            //enabled = if (campsite.lottery?.status == "OPEN") true else false,
+            onClick = onJoin,
             enabled = true
         )
-        if (onBook != null) {                                           //only possible if won lottery, may comment
-            LargeButtonPrimary("Choose dates", onClick = onBook)
+
+        if (onBook != null) {
+            LargeButtonPrimary(
+                "Choose dates",
+                onClick = onBook
+            )
         }
     }
 }
@@ -127,4 +174,49 @@ private fun DetailSection(title: String, body: String) {
     }
 }
 
+/** Campsite photo with loading, missing-image, and error states. */
+@Composable
+private fun CampsitePhoto(
+    imageUrl: String?,
+    campsiteName: String
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(220.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color(0xFFE5EDE3)),
+        contentAlignment = Alignment.Center
+    ) {
+        if (imageUrl.isNullOrBlank()) {
+            PhotoMessage("No campsite photo yet")
+        } else {
+            SubcomposeAsyncImage(
+                model = imageUrl,
+                contentDescription = "Photo of $campsiteName",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                loading = {
+                    PhotoMessage("Loading photo…")
+                },
+                error = {
+                    PhotoMessage("Photo unavailable")
+                }
+            )
+        }
+    }
+}
 
+@Composable
+private fun PhotoMessage(message: String) {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = message,
+            modifier = Modifier.padding(16.dp),
+            color = Color(0xFF53675F)
+        )
+    }
+}

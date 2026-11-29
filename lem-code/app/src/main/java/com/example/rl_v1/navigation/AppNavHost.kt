@@ -47,15 +47,37 @@ fun AppNavHost(
         composable(BottomTab.Explore.name) {
             ExploreScreen(
                 vm = vm,
-                onSwipeUp = { navController.navigate(Routes.CAMPSITE_SELECT) },
-                onOpenFilters = { navController.navigate(Routes.FILTERS) }
+                onSwipeUp = {
+                    navController.navigate(Routes.CAMPSITE_SELECT)
+                },
+                onOpenFilters = {
+                    navController.navigate(Routes.FILTERS)
+                },
+                onCampsiteClick = { id ->
+                    navController.navigate(
+                        "${Routes.CAMPSITE_DETAILS}/${android.net.Uri.encode(id)}"
+                    )
+                }
             )
         }
         composable(Routes.FILTERS) {
-            MakeFilterScreen(confirmFilters = { distanceFilter, dates, numGuests, preferences, _ ->
-                vm.setFilters(distanceFilter, dates, numGuests, preferences)
-                navController.popBackStack()
-            })
+            val filters by vm.filters.collectAsStateWithLifecycle()
+
+            MakeFilterScreen(
+                initialDistance = filters.distanceFilter,
+                initialDates = filters.dates,
+                initialGuests = filters.numGuests ?: 0,
+                initialPreferences = filters.preferences ?: emptyList(),
+                confirmFilters = { distanceFilter, dates, numGuests, preferences, _ ->
+                    vm.setFilters(
+                        distanceFilter = distanceFilter,
+                        dates = dates,
+                        numGuests = numGuests,
+                        preferences = preferences
+                    )
+                    navController.popBackStack()
+                }
+            )
         }
         composable(
             route = Routes.CAMPSITE_SELECT,
