@@ -152,9 +152,8 @@ class FakeLotteryRepository(
         }
     )
 
-    override fun observeAllLotteries(): Flow<List<Lottery>> {
-        TODO("Not yet implemented")
-    }
+    // the view model calls this when it's created, so it must not throw
+    override fun observeAllLotteries(): Flow<List<Lottery>> = flowOf(won + lost)
 
     override fun observeLotteriesByOwner(ownerId: String): Flow<List<Lottery>> {
         return emptyFlow()          //roughly 10-11 UI tests fail if this isn't implemented, but they don't actually need this implementation, so just fill with an empty return
@@ -233,7 +232,8 @@ val testReservation = Reservation(
 fun fakeViewModel(
     campsites: FakeCampsiteRepository = FakeCampsiteRepository(listOf(hintonPines, lakeView)),
     reservations: FakeReservationRepository = FakeReservationRepository(emptyList()),
-    lotteries: FakeLotteryRepository = FakeLotteryRepository()
+    lotteries: FakeLotteryRepository = FakeLotteryRepository(),
+    notifications: FakeNotificationRepository = FakeNotificationRepository()
 ): CampsiteViewModel {
-    return CampsiteViewModel(campsites, reservations, lotteries, userId = "test-user")
+    return CampsiteViewModel(campsites, reservations, lotteries, userId = "test-user", notificationRepo = notifications)
 }

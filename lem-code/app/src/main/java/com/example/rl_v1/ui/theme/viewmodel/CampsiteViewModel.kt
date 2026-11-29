@@ -7,11 +7,14 @@ import com.example.rl_v1.model.CampsiteStatus
 import com.example.rl_v1.model.DateAvailability
 import com.example.rl_v1.model.Filters
 import com.example.rl_v1.model.Lottery
+import com.example.rl_v1.model.Notification
 import com.example.rl_v1.model.Reservation
 import com.example.rl_v1.model.WaitlistEntry
 import com.example.rl_v1.repository.CampsiteRepository
 import com.example.rl_v1.repository.FirestoreCampsiteRepository
 import com.example.rl_v1.repository.FirestoreLotteryRepository
+import com.example.rl_v1.repository.FirestoreNotificationRepository
+import com.example.rl_v1.repository.NotificationRepository
 import com.example.rl_v1.repository.FirestoreReservationRepository
 import com.example.rl_v1.repository.LotteryRepository
 import com.example.rl_v1.repository.ReservationRepository
@@ -53,7 +56,8 @@ class CampsiteViewModel(
     removedOwnerIds: Flow<Set<String>> = emptyFlow(),
     private val userId: String = requireNotNull(
         FirebaseAuth.getInstance().currentUser?.uid
-    ) { "sign in before creating CampsiteViewModel" }
+    ) { "sign in before creating CampsiteViewModel" },
+    private val notificationRepo: NotificationRepository = FirestoreNotificationRepository()
 ) : ViewModel() {
 
     private val _message = MutableStateFlow<String?>(null)
@@ -268,6 +272,7 @@ class CampsiteViewModel(
                 ).fold(
                     onSuccess = { reservation ->
                         _message.value = null
+                        notify(userId, "RESERVED", stayText(reservation, campsite.name))
                         onBooked(reservation)
                     },
                     onFailure = { error ->
@@ -289,6 +294,7 @@ class CampsiteViewModel(
             val result = reservationRepo.reject(reservation.id, userId)
             if (result.isSuccess) {
                 _message.value = "Reservation rejected"
+                notify(reservation.entrantId, "REJECTED", stayText(reservation))
             } else {
                 _message.value = "Could not reject: ${result.exceptionOrNull()?.message}"
             }
@@ -306,8 +312,37 @@ class CampsiteViewModel(
             val result = reservationRepo.cancel(reservation.id, userId)
             if (result.isSuccess) {
                 _message.value = "Reservation cancelled"
+                notify(userId, "CANCELLED", stayText(reservation))
             } else {
                 _message.value = "Could not cancel: ${result.exceptionOrNull()?.message}"
+            }
+        }
+    }
+
+    /** Saves a notice for [recipient] from the current user. A failed notice never undoes the action it's about. */
+    private fun notify(recipient: String, type: String, message: String) {
+        viewModelScope.launch { notificationRepo.send(recipient, userId, type, message) }
+    }
+
+    /** "Hinton Pines · 2027-05-07 to 2027-05-09 · Confirmation res1", for reservation notices. */
+    private fun stayText(
+        reservation: Reservation,
+        // allCampsites is only filled while a screen is showing it, hence the fallback
+        name: String = allCampsites.value.firstOrNull { it.id == reservation.campsiteId }?.name ?: "Your campsite"
+    ): String {
+        return "$name · ${reservation.checkInDate} to ${reservation.checkOutDate} · Confirmation ${reservation.id}"
+    }
+
+    /** The current user's notices that aren't dismissed, newest first. */
+    val notifications: StateFlow<List<Notification>> = notificationRepo
+        .viewNotifications(userId)
+        .asState(emptyList())
+
+    /** Hides a notice from the Inbox. It stays saved in Firestore as part of the notification log. */
+    fun dismiss(notificationId: String) {
+        viewModelScope.launch {
+            notificationRepo.dismiss(notificationId).onFailure {
+                _message.value = "Could not dismiss: ${it.message}"
             }
         }
     }
