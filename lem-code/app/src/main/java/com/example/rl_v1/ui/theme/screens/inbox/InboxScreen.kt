@@ -2,6 +2,7 @@ package com.example.rl_v1.ui.theme.screens.inbox
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,18 +16,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.rl_v1.ui.theme.components.PrimaryClickableText
 import com.example.rl_v1.ui.theme.components.PrimaryTextBox
 import com.example.rl_v1.ui.theme.components.ScreenHeader
+import com.example.rl_v1.ui.theme.theme.DarkGreen
 import com.example.rl_v1.ui.theme.viewmodel.CampsiteViewModel
 
-/** Inbox tab: the entrant's lottery results and reservation confirmations, updated live. */
+/** Inbox tab: the entrant's saved lottery and reservation notices, newest first, each with a Dismiss link. */
 @Composable
 fun InboxScreen(vm: CampsiteViewModel) {
-    val reservations by vm.entrantReservations.collectAsStateWithLifecycle()
-    val won by vm.userWonLotteries.collectAsStateWithLifecycle()
-    val lost by vm.userLostLotteries.collectAsStateWithLifecycle()
-    val campsites by vm.allCampsites.collectAsStateWithLifecycle()
-    val notices = inboxItems(reservations, won, lost, campsites)
+    val notices by vm.notifications.collectAsStateWithLifecycle()
 
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -37,8 +36,11 @@ fun InboxScreen(vm: CampsiteViewModel) {
         if (notices.isEmpty()) {
             item { Text("No notifications yet. Lottery results and reservation confirmations show up here.") }
         }
-        items(notices) { notice ->
-            PrimaryTextBox(value = notice.text, label = notice.label, Modifier.fillMaxWidth())
+        items(notices, key = { it.id }) { notice ->
+            Column {
+                PrimaryTextBox(value = notice.message, label = notice.type, Modifier.fillMaxWidth())
+                PrimaryClickableText(text = "Dismiss", textColor = DarkGreen, onClick = { vm.dismiss(notice.id) })
+            }
         }
     }
 }

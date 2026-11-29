@@ -291,12 +291,16 @@ class FirestoreLotteryRepository(
 
     /**
      * Draws [lotteryId]: winners become WON (US 01.03.01) and everyone else still waiting becomes TERMINATED (US 01.03.02).
-     * Entrants are notified by these statuses: their Activity tab and Inbox listen to their waitlist entries.
+     * Each entrant also gets a saved SELECTED or NOT SELECTED notice, written in the same batch.
      * Returns the number of winners.
      */
     override suspend fun selectWinners(lotteryId: String): Int {
+        val ownerId = requireNotNull(FirebaseAuth.getInstance().currentUser?.uid) { "Sign in before drawing a lottery" }
         val chosenLottery = lotteries.document(lotteryId).get().await().toObject(Lottery::class.java)
             ?: error("Lottery $lotteryId not found")
+        val campsiteNames = chosenLottery.campsiteIds
+            .mapNotNull { firestore.collection("campsites").document(it).get().await().getString("name") }
+            .joinToString()
         // only entries still in the draw, so drawing again can't re-pick a winner or a loser
         val waiting = waitlistEntries
             .whereEqualTo("lotteryId", lotteryId)
@@ -306,11 +310,24 @@ class FirestoreLotteryRepository(
             .documents
         val (winners, losers) = drawLottery(waiting, chosenLottery.maxWinners)
 
-        // One batch, so every entry changes together or none do.
-        // shortcut: a batch holds 500 writes; split it if a lottery ever has more than 500 waiting entrants.
+        // One batch, so every entry and its notice save together or none do.
+        // shortcut: a batch holds 500 writes (2 per entrant here); split it if a lottery ever has more than 250 waiting entrants.
+        val notifications = firestore.collection("notifications")
         val batch = firestore.batch()
-        for (winner in winners) batch.update(winner.reference, "status", "WON")
-        for (loser in losers) batch.update(loser.reference, "status", "TERMINATED")
+        for (winner in winners) {
+            batch.update(winner.reference, "status", "WON")
+            batch.set(notifications.document(), noticeData(
+                winner.getString("entrantId").orEmpty(), ownerId, "SELECTED",
+                "$campsiteNames · Choose your dates before ${chosenLottery.bookingPeriod.endDate}"
+            ))
+        }
+        for (loser in losers) {
+            batch.update(loser.reference, "status", "TERMINATED")
+            batch.set(notifications.document(), noticeData(
+                loser.getString("entrantId").orEmpty(), ownerId, "NOT SELECTED",
+                "$campsiteNames · You were not picked this time"
+            ))
+        }
         batch.commit().await()
 
         return winners.size
