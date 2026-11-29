@@ -3,6 +3,7 @@ package com.example.rl_v1.ui.theme.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.rl_v1.model.Campsite
+import com.example.rl_v1.model.CampsiteStatus
 import com.example.rl_v1.model.DateAvailability
 import com.example.rl_v1.model.Filters
 import com.example.rl_v1.model.Lottery
@@ -31,6 +32,7 @@ import kotlinx.coroutines.launch
 import com.example.rl_v1.search.filterBy
 import com.example.rl_v1.ui.theme.screens.owner.lotteriesToJoin
 import java.time.LocalDate
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.callbackFlow
@@ -39,12 +41,19 @@ import kotlinx.coroutines.newCoroutineContext
 /**
  * connects campsite and reservation screens to Firestore.
  * lottery eligibility is not implemented as of now
+ * @param campsiteRepo the repository for campsites.
+ * @param reservationRepo the repository for reservations.
+ * @param removedOwnerIds the set of owner IDs of removed owners.
+ * @param userId the ID of the current user.
  */
 class CampsiteViewModel(
     private val campsiteRepo: CampsiteRepository = FirestoreCampsiteRepository(),
     private val reservationRepo: ReservationRepository = FirestoreReservationRepository(),
     private val lotteryRepo: LotteryRepository = FirestoreLotteryRepository(),
-    private var userId: String = requireNotNull(FirebaseAuth.getInstance().currentUser?.uid) { "sign in before creating CampsiteViewModel" }
+    removedOwnerIds: Flow<Set<String>> = emptyFlow(),
+    private val userId: String = requireNotNull(
+        FirebaseAuth.getInstance().currentUser?.uid
+    ) { "sign in before creating CampsiteViewModel" }
 ) : ViewModel() {
 
     private val _message = MutableStateFlow<String?>(null)
@@ -70,9 +79,42 @@ class CampsiteViewModel(
         _searchQuery.value = query
     }
 
-    /** all campsites narrowed by the search text. */
+    private val activeRemovedOwnerIds: StateFlow<Set<String>> = removedOwnerIds
+        .asState(emptySet())
+
+    /** Campsites visible to entrants/browsing after hiding REMOVED campsites and REMOVED/DELETED owners. */
+    val visibleCampsites: StateFlow<List<Campsite>> =
+        combine(allCampsites, activeRemovedOwnerIds) { campsites, removedOwnerIds ->
+            campsites.filterNot { campsite ->
+                campsite.status == CampsiteStatus.REMOVED ||
+                        (removedOwnerIds.isNotEmpty() && campsite.ownerId in removedOwnerIds)
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Toggles ACTIVE and REMOVED status of a campsite, controlling visibility to entrants */
+    fun setCampsiteRemovedByAdmin(
+        campsiteId: String,
+        removed: Boolean,
+        onResult: (Result<Unit>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _message.value = if (removed) "Removing campsite..." else "Restoring campsite..."
+            try {
+                campsiteRepo.setCampsiteRemovedByAdmin(campsiteId, removed)
+                _message.value = if (removed) "Campsite marked as removed" else "Campsite restored to active"
+                onResult(Result.success(Unit))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _message.value = "Could not update campsite status: ${error.message}"
+                onResult(Result.failure(error))
+            }
+        }
+    }
+
+    /** Campsites narrowed by search text (excludes campsites of REMOVED owners). */
     val searchedCampsites: StateFlow<List<Campsite>> =
-        combine(allCampsites, _searchQuery) { list, query -> list.search(query) }
+        combine(visibleCampsites, _searchQuery) { list, query -> list.search(query) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _filters = MutableStateFlow(Filters())

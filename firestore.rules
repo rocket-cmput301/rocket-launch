@@ -15,7 +15,7 @@ service cloud.firestore {
           'rating', 'ratingCount', 'description', 'amenities',
           'latitude', 'longitude', 'imageUrl', 'rules',
           'cancellationPolicy', 'geographicFeature', 'availability',
-          'availableFrom', 'availableTo'
+          'availableFrom', 'availableTo', status
         ])
         && d.name is string
         && d.name.size() > 0
@@ -41,7 +41,8 @@ service cloud.firestore {
         && d.get('availableFrom', '') is string
         && d.get('availableTo', '') is string
         && (d.get('availability', null) == null || d.get('availability', null) is map)
-        && (d.get('imageUrl', null) == null || d.get('imageUrl', null) is string);
+        && (d.get('imageUrl', null) == null || d.get('imageUrl', null) is string)
+	&& d.get('status', 'ACTIVE') in ['ACTIVE', 'REMOVED'];
     }
 
     function validLocation(d) {
@@ -59,14 +60,14 @@ service cloud.firestore {
         && validCampsite(request.resource.data)
         && validLocation(request.resource.data)
         && request.resource.data.id == campsiteId
-        && request.resource.data.ownerId == request.auth.uid
+        // Removed comparison between Owner and Auth ID as Owner ID is device-based now
         // ratings come from reviews, never from the owner
         && request.resource.data.get('rating', 0) == 0
         && request.resource.data.get('ratingCount', 0) == 0;
 
       // owner only; id, ownerId and the rating fields can't change
       allow update: if request.auth != null
-        && resource.data.ownerId == request.auth.uid
+       	// Removed comparison between Owner and Auth ID as Owner ID is device-based now
         && validCampsite(request.resource.data)
         && validLocation(request.resource.data)
         && !request.resource.data.diff(resource.data)
@@ -157,7 +158,7 @@ service cloud.firestore {
               .affectedKeys().hasOnly(['campsiteIds', 'ownerIds'])
           && request.auth.uid in request.resource.data.ownerIds
           && request.resource.data.ownerIds.hasAll(resource.data.get('ownerIds', []))
-          && request.resource.data.campsiteIds.hasAll(resource.data.campsiteIds);
+          && request.resource.data.campsiteId	s.hasAll(resource.data.campsiteIds);
     }
 
     //WaitlistEntry Rule

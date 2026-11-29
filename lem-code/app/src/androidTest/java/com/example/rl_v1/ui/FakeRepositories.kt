@@ -22,7 +22,7 @@ class FakeCampsiteRepository(campsites: List<Campsite>) : CampsiteRepository {
 
     override suspend fun publishCampsite(campsite: Campsite): Campsite {
         val saved = campsite.copy(id = "new-campsite")
-        campsites.value = campsites.value + saved
+        campsites.value += saved
         return saved
     }
 
