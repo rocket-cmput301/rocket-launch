@@ -204,14 +204,11 @@ fun ProfileScreen(
                 "Publish a campsite",
                 onClick = { handleHostingActionClick(HostingDestination.PUBLISH) }
             )
+
         }
         item {
             LargeButtonPrimary("Register Lottery", onClick = onRegisterLottery)
-        }/*
-        item{
-            LargeButtonPrimary("Update Lottery", onClick = onUpdateLottery)
         }
-        */
         item {
             LargeButtonSecondary(
                 "Manage my campsites",
