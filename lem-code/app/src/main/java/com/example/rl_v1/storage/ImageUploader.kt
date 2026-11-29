@@ -31,6 +31,14 @@ interface ImageUploader {
      * Deletes the stored profile picture(s) for [userId]. Does nothing if there are none.
      */
     suspend fun deleteProfilePicture(userId: String)
+
+    /**
+     * Uploads the image at [imageUri] as a new campsite photo owned by [ownerId]. Unlike profile
+     * pictures, older files are kept, since one owner can have several campsites.
+     *
+     * @return The public download URL of the uploaded image.
+     */
+    suspend fun uploadCampsiteImage(ownerId: String, imageUri: Uri): String
 }
 
 /**
@@ -77,6 +85,16 @@ class FirebaseImageUploader(
         val downloadUrl = ref.downloadUrl.await().toString()
         deleteOthers(folder, keepName = ref.name)
         return downloadUrl
+    }
+
+    override suspend fun uploadCampsiteImage(ownerId: String, imageUri: Uri): String {
+        require(ownerId.isNotBlank()) { "ownerId must not be blank." }
+        val ref = storage.reference
+            .child(CampsiteImagePaths.folderPath(ownerId))
+            .child(CampsiteImagePaths.fileName(System.currentTimeMillis()))
+        // Content type is inferred from the picked file by the Storage SDK.
+        ref.putFile(imageUri).await()
+        return ref.downloadUrl.await().toString()
     }
 
     override suspend fun deleteProfilePicture(userId: String) {
@@ -133,4 +151,16 @@ object ProfilePicturePaths {
      */
     fun filesToDelete(names: List<String>, keepName: String?): List<String> =
         names.filter { it != keepName }
+}
+
+/** Pure naming rules for campsite photos in storage, matching [ProfilePicturePaths]. */
+object CampsiteImagePaths {
+    /** Top-level storage folder that holds one sub-folder per campsite owner. */
+    const val CAMPSITE_IMAGES_DIR = "campsite_images"
+
+    /** Storage folder path for [ownerId]'s campsite photos, e.g. `campsite_images/abc123`. */
+    fun folderPath(ownerId: String): String = "$CAMPSITE_IMAGES_DIR/$ownerId"
+
+    /** File name for a photo uploaded at [timestampMillis], e.g. `campsite_1700000000000.jpg`. */
+    fun fileName(timestampMillis: Long): String = "campsite_$timestampMillis.jpg"
 }

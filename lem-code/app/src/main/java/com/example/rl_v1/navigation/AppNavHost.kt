@@ -214,11 +214,18 @@ fun AppNavHost(
             val id = entry.arguments?.getString("id")
             val mine by vm.ownerCampsites.collectAsStateWithLifecycle()
             val campsite = mine.firstOrNull { it.id == id }
+            val editMessage by vm.message.collectAsStateWithLifecycle()
+            // Don't show a message left over from another screen.
+            LaunchedEffect(Unit) { vm.clearMessage() }
             if (campsite != null) {
                 CampsiteEditScreen(
                     campsite = campsite,
                     onSave = { edited -> vm.update(edited) { navController.popBackStack() } },
-                    onCancel = { navController.popBackStack() }
+                    onCancel = { navController.popBackStack() },
+                    onSaveWithImage = { edited, newImage ->
+                        vm.update(edited, newImage) { navController.popBackStack() }
+                    },
+                    message = editMessage
                 )
             }
         }

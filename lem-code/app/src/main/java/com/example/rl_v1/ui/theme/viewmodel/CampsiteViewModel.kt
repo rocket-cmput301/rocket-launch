@@ -1,5 +1,6 @@
 package com.example.rl_v1.ui.theme.viewmodel
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.rl_v1.model.Campsite
@@ -17,6 +18,8 @@ import com.example.rl_v1.repository.ReservationRepository
 import com.example.rl_v1.repository.cancelError
 import com.example.rl_v1.repository.stayNights
 import com.example.rl_v1.search.search
+import com.example.rl_v1.storage.FirebaseImageUploader
+import com.example.rl_v1.storage.ImageUploader
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -44,8 +47,12 @@ class CampsiteViewModel(
     private val campsiteRepo: CampsiteRepository = FirestoreCampsiteRepository(),
     private val reservationRepo: ReservationRepository = FirestoreReservationRepository(),
     private val lotteryRepo: LotteryRepository = FirestoreLotteryRepository(),
-    private var userId: String = requireNotNull(FirebaseAuth.getInstance().currentUser?.uid) { "sign in before creating CampsiteViewModel" }
+    private var userId: String = requireNotNull(FirebaseAuth.getInstance().currentUser?.uid) { "sign in before creating CampsiteViewModel" },
+    imageUploader: ImageUploader? = null
 ) : ViewModel() {
+
+    /** Uploads campsite photos; created only when first needed, so tests without Firebase Storage still work. */
+    private val uploader: ImageUploader by lazy { imageUploader ?: FirebaseImageUploader() }
 
     private val _message = MutableStateFlow<String?>(null)
 
@@ -128,15 +135,31 @@ class CampsiteViewModel(
         cancellationPolicy: String = "",
         availableFrom: String = "",
         availableTo: String = "",
+        imageUri: Uri? = null,
         onDone: () -> Unit = {}
     ) {
         if (publishing) return
 
         publishing = true
-        _message.value = "Publishing..."
+        _message.value = if (imageUri != null) "Uploading image..." else "Publishing..."
 
         viewModelScope.launch {
             try {
+                // Upload the picked photo first; if that fails, nothing is published so the
+                // owner can retry or remove the image (handled by the catch below).
+                val uploadedImageUrl = if (imageUri != null) {
+                    try {
+                        uploader.uploadCampsiteImage(userId, imageUri)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        _message.value = "Could not upload image: ${error.message}"
+                        return@launch
+                    }.also { _message.value = "Publishing..." }
+                } else {
+                    imageUrl
+                }
+
                 val campsite = campsiteRepo.publishCampsite(
                     Campsite(
                         ownerId = userId,
@@ -148,7 +171,7 @@ class CampsiteViewModel(
                         amenities = amenities.map { it.trim() }.filter { it.isNotEmpty() },
                         latitude = latitude,
                         longitude = longitude,
-                        imageUrl = imageUrl?.trim()?.ifEmpty { null },
+                        imageUrl = uploadedImageUrl?.trim()?.ifEmpty { null },
                         rules = rules.trim(),
                         cancellationPolicy = cancellationPolicy.trim(),
                         availability = DateAvailability(startDate = availableFrom.trim(), endDate = availableTo.trim()),
@@ -167,16 +190,34 @@ class CampsiteViewModel(
         }
     }
 
-    /** saves edits to one of the current user's campsites; [onDone] runs only on success. */
-    fun update(campsite: Campsite, onDone: () -> Unit = {}) {
+    /**
+     * saves edits to one of the current user's campsites; [onDone] runs only on success.
+     * When [newImageUri] is given, that picked photo is uploaded first and saved as the
+     * campsite's imageUrl; if the upload fails nothing is saved.
+     */
+    fun update(campsite: Campsite, newImageUri: Uri? = null, onDone: () -> Unit = {}) {
         if (updating) return
 
         updating = true
-        _message.value = "Saving..."
+        _message.value = if (newImageUri != null) "Uploading image..." else "Saving..."
 
         viewModelScope.launch {
             try {
-                campsiteRepo.updateCampsite(campsite, userId)
+                val toSave = if (newImageUri != null) {
+                    val url = try {
+                        uploader.uploadCampsiteImage(userId, newImageUri)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        _message.value = "Could not upload image: ${error.message}"
+                        return@launch
+                    }
+                    _message.value = "Saving..."
+                    campsite.copy(imageUrl = url)
+                } else {
+                    campsite
+                }
+                campsiteRepo.updateCampsite(toSave, userId)
                 _message.value = "Saved ${campsite.name}"
                 onDone()
             } catch (error: CancellationException) {
