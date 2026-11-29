@@ -77,11 +77,10 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Bookings. The entrant creates them; the entrant and the campsite owner can read them.
+    // Bookings. User ids are device-based now, so these rules can't check who is booking,
+    // cancelling or rejecting (same as campsites); they check the shape and the status changes.
     match /reservations/{reservationId} {
-      allow read: if request.auth != null
-        && (resource.data.entrantId == request.auth.uid
-            || resource.data.ownerId == request.auth.uid);
+      allow read: if request.auth != null;
 
       allow create: if request.auth != null
         && request.resource.data.keys().hasAll([
@@ -94,7 +93,7 @@ service cloud.firestore {
            ])
         && request.resource.data.get('status', 'confirmed') == 'confirmed'
         && request.resource.data.id == reservationId
-        && request.resource.data.entrantId == request.auth.uid
+        && request.resource.data.entrantId is string
         // ownerId must be the real owner of the campsite being booked
         && request.resource.data.ownerId ==
              get(/databases/$(database)/documents/campsites/$(request.resource.data.campsiteId)).data.ownerId
@@ -106,15 +105,11 @@ service cloud.firestore {
         && request.resource.data.totalPrice is number
         && request.resource.data.totalPrice >= 0;
 
-      // only the status changes, only from confirmed:
-      // the owner can reject it, the entrant can cancel it
+      // only the status changes, only from confirmed, only to rejected (owner) or cancelled (entrant)
       allow update: if request.auth != null
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
         && resource.data.get('status', 'confirmed') == 'confirmed'
-        && ((resource.data.ownerId == request.auth.uid
-              && request.resource.data.status == 'rejected')
-            || (resource.data.entrantId == request.auth.uid
-              && request.resource.data.status == 'cancelled'));
+        && request.resource.data.status in ['rejected', 'cancelled'];
 
       allow delete: if false;
     }
@@ -153,14 +148,13 @@ service cloud.firestore {
 
       allow create: if request.auth != null
         && request.resource.data.keys().hasOnly(['campsiteId', 'reservationId', 'entrantId', 'date'])
-        && request.resource.data.entrantId == request.auth.uid
+        && request.resource.data.entrantId is string
         && nightId == request.resource.data.campsiteId + '_' + request.resource.data.date;
 
-      // the owner frees nights when rejecting; the entrant frees their own when cancelling
+      // a night is freed only in the same write that rejects or cancels its reservation
       allow delete: if request.auth != null
-        && (resource.data.entrantId == request.auth.uid
-            || get(/databases/$(database)/documents/campsites/$(resource.data.campsiteId)).data.ownerId
-                 == request.auth.uid);
+        && getAfter(/databases/$(database)/documents/reservations/$(resource.data.reservationId)).data.status
+             in ['rejected', 'cancelled'];
 
       allow update: if false;
     }
@@ -168,13 +162,13 @@ service cloud.firestore {
     match /lotteries/{lotteryId} {
       allow read: if request.auth != null;
 
+      // owner ids are device-based now, so these can't check who the owner is (same as campsites)
       allow create: if request.auth != null
           && request.resource.data.id == lotteryId
-          && request.resource.data.ownerId == request.auth.uid;
+          && request.resource.data.ownerId is string;
 
-      // Owner only; id and ownerId cannot change
+      // id and ownerId cannot change
       allow update: if request.auth != null
-          && resource.data.ownerId == request.auth.uid
           && !request.resource.data.diff(resource.data)
               .affectedKeys().hasAny(['id', 'ownerId']);
 
@@ -183,7 +177,6 @@ service cloud.firestore {
       allow update: if request.auth != null
           && request.resource.data.diff(resource.data)
               .affectedKeys().hasOnly(['campsiteIds', 'ownerIds'])
-          && request.auth.uid in request.resource.data.ownerIds
           && request.resource.data.ownerIds.hasAll(resource.data.get('ownerIds', []))
           && request.resource.data.campsiteIds.hasAll(resource.data.campsiteIds);
 
