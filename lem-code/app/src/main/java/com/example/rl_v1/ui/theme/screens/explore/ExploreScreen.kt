@@ -102,3 +102,4 @@ fun ExploreScreen(vm: CampsiteViewModel, onSwipeUp: () -> Unit, onOpenFilters: (
         }
     }
 }
+
