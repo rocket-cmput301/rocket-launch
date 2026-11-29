@@ -36,7 +36,7 @@ fun OwnerLotteryListScreen(
 ){
     BackHandler(onBack = onBack)
 
-    val campsites by vm.ownerCampsites.collectAsStateWithLifecycle()
+    val campsites by vm.allCampsites.collectAsStateWithLifecycle()      //all owners, since a lottery can be shared (US 02.04.02)
 
     val myWaitlistEntries by remember(lottery.id) {
         vm.callViewOwnerWaitlistEntries(lotteryID = lottery.id)

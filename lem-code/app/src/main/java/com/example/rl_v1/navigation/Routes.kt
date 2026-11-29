@@ -15,6 +15,7 @@ object Routes {
     const val LOTTERY_WAITLIST = "lottery_waitlist"
     const val LOTTERY_DETAILS = "lottery_details"
     const val LOTTERY_UPDATE = "lottery_update"
+    const val LOTTERY_JOIN = "lottery_join"
     const val LOGIN = "login"
     const val SIGN_UP = "sign_up"
     const val PROFILE_PICTURE = "profile_picture"

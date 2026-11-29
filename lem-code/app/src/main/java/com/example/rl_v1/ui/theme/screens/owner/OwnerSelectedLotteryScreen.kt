@@ -44,7 +44,7 @@ fun OwnerSelectedLotteryScreen(
 
     BackHandler(onBack=onBack)
 
-    val campsites by vm.ownerCampsites.collectAsStateWithLifecycle()      //actual
+    val campsites by vm.allCampsites.collectAsStateWithLifecycle()      //all owners, since a lottery can be shared (US 02.04.02)
 
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
