@@ -22,6 +22,7 @@ package com.example.rl_v1.model
  * @property cancellationPolicy Cancellation terms.
  * @property availability Dates the campsite posting is available to be reserved.
  * @property geographicFeature Features near / around the Campsite (displayed as 'Tags')
+ * @property status Whether the campsite is active or removed.
  */
 data class Campsite(
     val id: String = "",
@@ -41,4 +42,5 @@ data class Campsite(
     val cancellationPolicy: String = "",
     val availability: DateAvailability? = null,
     val geographicFeature: List<String> = emptyList(),
+    val status: CampsiteStatus = CampsiteStatus.ACTIVE,
 )

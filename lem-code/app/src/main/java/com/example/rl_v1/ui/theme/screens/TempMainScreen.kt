@@ -22,6 +22,13 @@ import com.example.rl_v1.ui.theme.components.AppBottomBar
 import com.example.rl_v1.ui.theme.components.BottomTab
 import com.example.rl_v1.ui.theme.viewmodel.CampsiteViewModel
 import com.example.rl_v1.ui.theme.viewmodel.UserViewModel
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import com.example.rl_v1.model.SharedPrefsDeviceIdProvider
+import com.example.rl_v1.model.UserStatus
+import kotlinx.coroutines.flow.map
 
 /** Main app layout: the bottom tab bar and the current screen. */
 @Composable
@@ -29,12 +36,44 @@ fun TempMainScreen(
     onProfileDeleted: () -> Unit = {},
     userViewModel: UserViewModel = viewModel()
 ) {
-    val vm: CampsiteViewModel = viewModel()
+    // Original Campsite View Model
+    // val vm: CampsiteViewModel = viewModel()
+    val userUiState by userViewModel.uiState.collectAsStateWithLifecycle()
+    val isAdmin = userUiState.profile?.role?.contains(UserRole.ADMIN) == true
+
+    // Keep track of the activeUser so that it's connected to the device-based user id
+    val context = LocalContext.current
+    val activeUserId = userUiState.profile?.userId
+        ?.takeIf { it.isNotBlank() }
+        ?: remember(context) { SharedPrefsDeviceIdProvider(context).getDeviceId() }
+
+    // Campsite VM only displays campsites from owners who haven't been removed or deleted
+    val removedOwnerIdsFlow = remember(userViewModel) {
+        userViewModel.allUsers.map { users ->
+            users.asSequence()
+                .filter { it.status == UserStatus.REMOVED || it.status == UserStatus.DELETED }
+                .map { it.userId }
+                .toSet()
+        }
+    }
+
+    val vm: CampsiteViewModel = viewModel(
+        key = activeUserId,
+        factory = remember(removedOwnerIdsFlow, activeUserId) {
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST") // Suppress cast error because type is unknown at runtime
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    return CampsiteViewModel(
+                        removedOwnerIds = removedOwnerIdsFlow,
+                        userId = activeUserId
+                    ) as T
+                }
+            }
+        }
+    )
 
     // Each time the app opens, draw winners for any lottery whose registration has ended (US 02.05.01)
     LaunchedEffect(Unit) { vm.callDrawEndedLotteries() }
-    val userUiState by userViewModel.uiState.collectAsStateWithLifecycle()
-    val isAdmin = userUiState.profile?.role?.contains(UserRole.ADMIN) == true
 
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -54,6 +93,8 @@ fun TempMainScreen(
 
     val candidateTab = routeTab ?: lastTab
     val selectedTab = if (!isAdmin && candidateTab.adminOnly) BottomTab.Explore else candidateTab
+
+
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),

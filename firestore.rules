@@ -15,7 +15,7 @@ service cloud.firestore {
           'rating', 'ratingCount', 'description', 'amenities',
           'latitude', 'longitude', 'imageUrl', 'rules',
           'cancellationPolicy', 'geographicFeature', 'availability',
-          'availableFrom', 'availableTo'
+          'availableFrom', 'availableTo', 'status'
         ])
         && d.name is string
         && d.name.size() > 0
@@ -41,7 +41,8 @@ service cloud.firestore {
         && d.get('availableFrom', '') is string
         && d.get('availableTo', '') is string
         && (d.get('availability', null) == null || d.get('availability', null) is map)
-        && (d.get('imageUrl', null) == null || d.get('imageUrl', null) is string);
+        && (d.get('imageUrl', null) == null || d.get('imageUrl', null) is string)
+        && d.get('status', 'ACTIVE') in ['ACTIVE', 'REMOVED'];
     }
 
     function validLocation(d) {
@@ -59,14 +60,14 @@ service cloud.firestore {
         && validCampsite(request.resource.data)
         && validLocation(request.resource.data)
         && request.resource.data.id == campsiteId
-        && request.resource.data.ownerId == request.auth.uid
+        // Campsite owner id changed to device-based id, so removed auth request id check
         // ratings come from reviews, never from the owner
         && request.resource.data.get('rating', 0) == 0
         && request.resource.data.get('ratingCount', 0) == 0;
 
       // owner only; id, ownerId and the rating fields can't change
       allow update: if request.auth != null
-        && resource.data.ownerId == request.auth.uid
+        // Campsite owner id changed to device-based id, so removed auth request id check
         && validCampsite(request.resource.data)
         && validLocation(request.resource.data)
         && !request.resource.data.diff(resource.data)
@@ -76,11 +77,10 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Bookings. The entrant creates them; the entrant and the campsite owner can read them.
+    // Bookings. User ids are device-based now, so these rules can't check who is booking,
+    // cancelling or rejecting (same as campsites); they check the shape and the status changes.
     match /reservations/{reservationId} {
-      allow read: if request.auth != null
-        && (resource.data.entrantId == request.auth.uid
-            || resource.data.ownerId == request.auth.uid);
+      allow read: if request.auth != null;
 
       allow create: if request.auth != null
         && request.resource.data.keys().hasAll([
@@ -93,7 +93,7 @@ service cloud.firestore {
            ])
         && request.resource.data.get('status', 'confirmed') == 'confirmed'
         && request.resource.data.id == reservationId
-        && request.resource.data.entrantId == request.auth.uid
+        && request.resource.data.entrantId is string
         // ownerId must be the real owner of the campsite being booked
         && request.resource.data.ownerId ==
              get(/databases/$(database)/documents/campsites/$(request.resource.data.campsiteId)).data.ownerId
@@ -105,38 +105,33 @@ service cloud.firestore {
         && request.resource.data.totalPrice is number
         && request.resource.data.totalPrice >= 0;
 
-      // only the status changes, only from confirmed:
-      // the owner can reject it, the entrant can cancel it
+      // only the status changes, only from confirmed, only to rejected (owner) or cancelled (entrant)
       allow update: if request.auth != null
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
         && resource.data.get('status', 'confirmed') == 'confirmed'
-        && ((resource.data.ownerId == request.auth.uid
-              && request.resource.data.status == 'rejected')
-            || (resource.data.entrantId == request.auth.uid
-              && request.resource.data.status == 'cancelled'));
+        && request.resource.data.status in ['rejected', 'cancelled'];
 
       allow delete: if false;
     }
 
     // Messages between an owner and the entrant on a reservation (US 02.06.01)
     match /messages/{messageId} {
-      // only the reservation's owner and entrant can read them
-      allow read: if request.auth != null
-        && request.auth.uid in resource.data.participantIds;
+      // User ids are device-based now, so these rules can't check who is reading or sending
+      // (same as reservations and notifications); the app only asks for your own messages
+      allow read: if request.auth != null;
 
-      // you can only send as yourself, the two people must be the reservation's
-      // owner and entrant, and you must be one of them
+      // the two people must be the reservation's owner and entrant, and the sender one of them
       allow create: if request.auth != null
         && request.resource.data.keys().hasOnly([
              'id', 'reservationId', 'senderId', 'participantIds', 'text', 'sentAt'
            ])
         && request.resource.data.id == messageId
-        && request.resource.data.senderId == request.auth.uid
+        && request.resource.data.senderId is string
         && request.resource.data.participantIds == [
              get(/databases/$(database)/documents/reservations/$(request.resource.data.reservationId)).data.ownerId,
              get(/databases/$(database)/documents/reservations/$(request.resource.data.reservationId)).data.entrantId
            ]
-        && request.auth.uid in request.resource.data.participantIds
+        && request.resource.data.senderId in request.resource.data.participantIds
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 1000;
@@ -152,14 +147,13 @@ service cloud.firestore {
 
       allow create: if request.auth != null
         && request.resource.data.keys().hasOnly(['campsiteId', 'reservationId', 'entrantId', 'date'])
-        && request.resource.data.entrantId == request.auth.uid
+        && request.resource.data.entrantId is string
         && nightId == request.resource.data.campsiteId + '_' + request.resource.data.date;
 
-      // the owner frees nights when rejecting; the entrant frees their own when cancelling
+      // a night is freed only in the same write that rejects or cancels its reservation
       allow delete: if request.auth != null
-        && (resource.data.entrantId == request.auth.uid
-            || get(/databases/$(database)/documents/campsites/$(resource.data.campsiteId)).data.ownerId
-                 == request.auth.uid);
+        && getAfter(/databases/$(database)/documents/reservations/$(resource.data.reservationId)).data.status
+             in ['rejected', 'cancelled'];
 
       allow update: if false;
     }
@@ -167,13 +161,13 @@ service cloud.firestore {
     match /lotteries/{lotteryId} {
       allow read: if request.auth != null;
 
+      // owner ids are device-based now, so these can't check who the owner is (same as campsites)
       allow create: if request.auth != null
           && request.resource.data.id == lotteryId
-          && request.resource.data.ownerId == request.auth.uid;
+          && request.resource.data.ownerId is string;
 
-      // Owner only; id and ownerId cannot change
+      // id and ownerId cannot change
       allow update: if request.auth != null
-          && resource.data.ownerId == request.auth.uid
           && !request.resource.data.diff(resource.data)
               .affectedKeys().hasAny(['id', 'ownerId']);
 
@@ -182,7 +176,6 @@ service cloud.firestore {
       allow update: if request.auth != null
           && request.resource.data.diff(resource.data)
               .affectedKeys().hasOnly(['campsiteIds', 'ownerIds'])
-          && request.auth.uid in request.resource.data.ownerIds
           && request.resource.data.ownerIds.hasAll(resource.data.get('ownerIds', []))
           && request.resource.data.campsiteIds.hasAll(resource.data.campsiteIds);
 
@@ -193,6 +186,32 @@ service cloud.firestore {
               .affectedKeys().hasOnly(['drawn'])
           && request.resource.data.drawn == true
           && resource.data.get('drawn', false) == false;
+    }
+
+    // In-app notices. Kept forever as the notification log; the recipient can only hide them.
+    // User ids are device-based now, so these rules can't check who is reading or sending
+    // (same as campsites); they only check the shape of each notice.
+    match /notifications/{noticeId} {
+      allow read: if request.auth != null;
+
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['userId', 'sentBy', 'type', 'message', 'createdAt', 'dismissed'])
+        && request.resource.data.keys().hasAll(['userId', 'sentBy', 'type', 'message', 'createdAt', 'dismissed'])
+        && request.resource.data.userId is string
+        && request.resource.data.sentBy is string
+        && request.resource.data.type in ['SELECTED', 'NOT SELECTED', 'RESERVED', 'CANCELLED', 'REJECTED']
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 500
+        && request.resource.data.createdAt is string
+        && request.resource.data.dismissed == false;
+
+      // only dismissing is allowed: nothing else about a notice can change
+      allow update: if request.auth != null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dismissed'])
+        && request.resource.data.dismissed == true;
+
+      // notices are the log, so they are never deleted
+      allow delete: if false;
     }
 
     //WaitlistEntry Rule

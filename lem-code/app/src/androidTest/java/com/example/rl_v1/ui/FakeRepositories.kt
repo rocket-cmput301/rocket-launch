@@ -1,7 +1,9 @@
 package com.example.rl_v1.ui
 
 import com.example.rl_v1.model.Campsite
+import com.example.rl_v1.model.CampsiteStatus
 import com.example.rl_v1.model.Lottery
+import com.example.rl_v1.model.Notification
 import com.example.rl_v1.model.Reservation
 import com.example.rl_v1.model.WaitlistEntry
 import com.example.rl_v1.repository.CampsiteRepository
@@ -9,6 +11,7 @@ import com.example.rl_v1.repository.FirestoreLotteryRepository
 import com.example.rl_v1.repository.LotteryRepository
 import com.example.rl_v1.model.Message
 import com.example.rl_v1.repository.MessageRepository
+import com.example.rl_v1.repository.NotificationRepository
 import com.example.rl_v1.repository.ReservationRepository
 import com.example.rl_v1.ui.theme.viewmodel.CampsiteViewModel
 import com.google.firebase.firestore.DocumentReference
@@ -16,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 /** Keeps campsites in a list instead of Firestore, so UI tests don't need the internet. */
 class FakeCampsiteRepository(campsites: List<Campsite>) : CampsiteRepository {
@@ -24,7 +28,7 @@ class FakeCampsiteRepository(campsites: List<Campsite>) : CampsiteRepository {
 
     override suspend fun publishCampsite(campsite: Campsite): Campsite {
         val saved = campsite.copy(id = "new-campsite")
-        campsites.value = campsites.value + saved
+        campsites.value += saved
         return saved
     }
 
@@ -37,6 +41,11 @@ class FakeCampsiteRepository(campsites: List<Campsite>) : CampsiteRepository {
     }
 
     override suspend fun updateCampsite(campsite: Campsite, ownerId: String) {
+    }
+
+    override suspend fun setCampsiteRemovedByAdmin(campsiteId: String, removed: Boolean) {
+        val status = if (removed) CampsiteStatus.REMOVED else CampsiteStatus.ACTIVE
+        campsites.value = campsites.value.map { if (it.id == campsiteId) it.copy(status = status) else it }
     }
 }
 
@@ -86,6 +95,28 @@ class FakeReservationRepository(reservations: List<Reservation>) : ReservationRe
     }
 }
 
+/** Keeps every user's notices in one list, newest first, instead of Firestore. */
+class FakeNotificationRepository(notifications: List<Notification> = emptyList()) : NotificationRepository {
+
+    val notifications = MutableStateFlow(notifications)
+
+    override suspend fun send(userId: String, sentBy: String, type: String, message: String): Result<Unit> {
+        val notice = Notification("notice-${notifications.value.size}", userId, sentBy, type, message)
+        notifications.value = listOf(notice) + notifications.value
+        return Result.success(Unit)
+    }
+
+    override fun viewNotifications(userId: String): Flow<List<Notification>> =
+        notifications.map { list -> list.filter { it.userId == userId && !it.dismissed } }
+
+    override suspend fun dismiss(notificationId: String): Result<Unit> {
+        notifications.value = notifications.value.map {
+            if (it.id == notificationId) it.copy(dismissed = true) else it
+        }
+        return Result.success(Unit)
+    }
+}
+
 /** Returns fixed lists for the lotteries the user won and lost; the rest isn't faked yet. */
 class FakeLotteryRepository(
     private val won: List<Lottery> = emptyList(),
@@ -123,9 +154,8 @@ class FakeLotteryRepository(
         }
     )
 
-    override fun observeAllLotteries(): Flow<List<Lottery>> {
-        TODO("Not yet implemented")
-    }
+    // the view model calls this when it's created, so it must not throw
+    override fun observeAllLotteries(): Flow<List<Lottery>> = flowOf(won + lost)
 
     override fun observeLotteriesByOwner(ownerId: String): Flow<List<Lottery>> {
         return emptyFlow()          //roughly 10-11 UI tests fail if this isn't implemented, but they don't actually need this implementation, so just fill with an empty return
@@ -225,7 +255,8 @@ fun fakeViewModel(
     campsites: FakeCampsiteRepository = FakeCampsiteRepository(listOf(hintonPines, lakeView)),
     reservations: FakeReservationRepository = FakeReservationRepository(emptyList()),
     lotteries: FakeLotteryRepository = FakeLotteryRepository(),
+    notifications: FakeNotificationRepository = FakeNotificationRepository(),
     messages: FakeMessageRepository = FakeMessageRepository()
 ): CampsiteViewModel {
-    return CampsiteViewModel(campsites, reservations, lotteries, messages, userId = "test-user")
+    return CampsiteViewModel(campsites, reservations, lotteries, userId = "test-user", notificationRepo = notifications, messageRepo = messages)
 }

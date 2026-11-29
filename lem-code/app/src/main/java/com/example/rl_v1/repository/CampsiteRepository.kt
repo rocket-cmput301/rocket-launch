@@ -17,4 +17,7 @@ interface CampsiteRepository {
 
     /** Saves edits to a campsite. Fails if it doesn't exist or isn't owned by [ownerId]. */
     suspend fun updateCampsite(campsite: Campsite, ownerId: String)
+
+    /** Removes a campsite. Fails if it doesn't exist or isn't owned by [ownerId]. */
+    suspend fun setCampsiteRemovedByAdmin(campsiteId: String, removed: Boolean)
 }
