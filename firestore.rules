@@ -158,7 +158,7 @@ service cloud.firestore {
               .affectedKeys().hasOnly(['campsiteIds', 'ownerIds'])
           && request.auth.uid in request.resource.data.ownerIds
           && request.resource.data.ownerIds.hasAll(resource.data.get('ownerIds', []))
-          && request.resource.data.campsiteIds.hasAll(resource.data.campsiteIds);
+          && request.resource.data.campsiteId	s.hasAll(resource.data.campsiteIds);
     }
 
     //WaitlistEntry Rule
