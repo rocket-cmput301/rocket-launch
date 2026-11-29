@@ -14,12 +14,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.rl_v1.model.Reservation
 import com.example.rl_v1.ui.theme.components.CampsiteCard
+import com.example.rl_v1.ui.theme.components.CampsiteQrCode
 import com.example.rl_v1.ui.theme.components.Header1
 import com.example.rl_v1.ui.theme.components.LargeButtonPrimary
 import com.example.rl_v1.ui.theme.components.PrimaryTextBox
@@ -30,7 +35,8 @@ import java.util.Locale
 
 /**
  * Owner overview (Fig. 13): the signed-in user's campsites with their booked
- * dates, and the active, past and cancelled reservations made on them. Tapping a campsite opens its edit screen.
+ * dates and QR code, and the active, past and cancelled reservations made on them.
+ * Tapping a campsite opens its edit screen.
  */
 @Composable
 fun OwnerCampsitesScreen(
@@ -73,6 +79,15 @@ fun OwnerCampsitesScreen(
                     value = bookedDatesFor(campsite.id, reservations),
                     label = "BOOKED DATES"
                 )
+
+                // Each campsite's QR code is hidden until the owner asks for it.
+                var showQr by remember { mutableStateOf(false) }
+                if (showQr) {
+                    SmallButtonPrimary("Hide QR code", onClick = { showQr = false })
+                    CampsiteQrCode(campsite.id, Modifier.align(Alignment.CenterHorizontally))
+                } else {
+                    SmallButtonPrimary("Show QR code", onClick = { showQr = true })
+                }
             }
         }
 
