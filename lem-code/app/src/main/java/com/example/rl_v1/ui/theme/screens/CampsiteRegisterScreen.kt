@@ -1,5 +1,6 @@
 package com.example.rl_v1.ui.theme.screens
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -20,10 +22,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.rl_v1.ui.theme.components.AppInputTextField
 import com.example.rl_v1.ui.theme.components.LargeButtonPrimary
+import com.example.rl_v1.ui.theme.components.LargeButtonSecondary
 import com.example.rl_v1.ui.theme.components.ScreenHeader
 import com.example.rl_v1.ui.theme.viewmodel.CampsiteViewModel
-import java.time.LocalDate
-import java.time.format.DateTimeParseException
 
 
 /** Form for publishing a new campsite. [onDone] runs once it is published. */
@@ -47,6 +48,10 @@ fun CampsiteRegistrationScreen(
     var cancellationPolicy by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
+
+    // Photo is only uploaded when the campsite is published.
+    var imageUri by rememberSaveable { mutableStateOf<String?>(null) }
+
     val message by vm.message.collectAsStateWithLifecycle()
 
     // Don't show a message left over from another screen.
@@ -61,6 +66,13 @@ fun CampsiteRegistrationScreen(
         item {
             AppInputTextField(value = name, onValueChange = { name = it },
                 label = "Name", placeholder = "Campsite name")
+        }
+        item {
+            CampsiteImageField(
+                imageUrl = imageUri,
+                onImagePicked = { imageUri = it.toString() },
+                onImageRemoved = { imageUri = null }
+            )
         }
         item {
             AppInputTextField(value = location, onValueChange = { location = it },
@@ -131,21 +143,14 @@ fun CampsiteRegistrationScreen(
                         cancellationPolicy = cancellationPolicy,
                         availableFrom = availableFrom,
                         availableTo = availableTo,
+                        imageUri = imageUri?.let(Uri::parse),
                         onDone = onDone
                     )
                 }
             })
         }
-    }
-}
-
-/** True when [text] is empty or a date such as "2027-05-01". */
-private fun isBlankOrIsoDate(text: String): Boolean {
-    if (text.isBlank()) return true
-    return try {
-        LocalDate.parse(text.trim())
-        true
-    } catch (e: DateTimeParseException) {
-        false
+        item{
+            LargeButtonSecondary("Cancel", onClick = onBack)
+        }
     }
 }

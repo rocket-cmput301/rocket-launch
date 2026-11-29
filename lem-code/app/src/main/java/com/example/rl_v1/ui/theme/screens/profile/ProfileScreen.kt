@@ -216,6 +216,9 @@ fun ProfileScreen(
             )
         }
         item {
+            Header1("Profile Settings")
+        }
+        item {
             ClickablePrimaryTextBox(
                 value = "Change Profile photo >",
                 label = "Profile Photo",
@@ -231,14 +234,14 @@ fun ProfileScreen(
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        item {
-            ClickablePrimaryTextBox(
-                value = "\"Forest Hiking Lakeside\nPersonalizes featured campsites\"",
-                label = "Your Outdoor Preferences",
-                onClick = onEditPreferences,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+//        item {
+//            ClickablePrimaryTextBox(
+//                value = "\"Forest Hiking Lakeside\nPersonalizes featured campsites\"",
+//                label = "Your Outdoor Preferences",
+//                onClick = onEditPreferences,
+//                modifier = Modifier.fillMaxSize(),
+//            )
+//        }
         item {
             ClickablePrimaryTextBox(
                 value = "Accessibility Settings >\n$notificationsLabel",
