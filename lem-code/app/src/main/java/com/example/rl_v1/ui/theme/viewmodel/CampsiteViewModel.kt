@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import com.example.rl_v1.search.filterBy
 import com.example.rl_v1.ui.theme.screens.owner.lotteriesToJoin
+import com.example.rl_v1.ui.theme.screens.owner.announcementError
 import java.time.LocalDate
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.Deferred
@@ -345,6 +346,34 @@ class CampsiteViewModel(
         viewModelScope.launch { notificationRepo.send(recipient, userId, type, message) }
     }
 
+    /**
+     * Sends [message] as an "ANNOUNCEMENT" notice to each entrant in [entrantIds], who then see it
+     * in their Inbox (US 02.10.01). Calls [onSent] once every notice is saved.
+     */
+    fun sendAnnouncement(entrantIds: List<String>, message: String, onSent: () -> Unit = {}) {
+        val problem = announcementError(message, entrantIds)
+        if (problem != null) {
+            _message.value = problem
+            return
+        }
+        _message.value = "Sending..."
+        viewModelScope.launch {
+            var failed = 0
+            for (entrantId in entrantIds) {
+                val result = notificationRepo.send(entrantId, userId, "ANNOUNCEMENT", message)
+                if (result.isFailure) {
+                    failed++
+                }
+            }
+            if (failed == 0) {
+                _message.value = "Sent to ${entrantIds.size} entrants"
+                onSent()
+            } else {
+                _message.value = "Could not send to $failed of ${entrantIds.size} entrants"
+            }
+        }
+    }
+
     /** "Hinton Pines · 2027-05-07 to 2027-05-09 · Confirmation res1", for reservation notices. */
     private fun stayText(
         reservation: Reservation,
@@ -357,6 +386,11 @@ class CampsiteViewModel(
     /** The current user's notices that aren't dismissed, newest first. */
     val notifications: StateFlow<List<Notification>> = notificationRepo
         .viewNotifications(userId)
+        .asState(emptyList())
+
+    /** Every notice the current user has sent, newest first (US 02.10.02). */
+    val sentNotifications: StateFlow<List<Notification>> = notificationRepo
+        .viewSentNotifications(userId)
         .asState(emptyList())
 
     /** Hides a notice from the Inbox. It stays saved in Firestore as part of the notification log. */

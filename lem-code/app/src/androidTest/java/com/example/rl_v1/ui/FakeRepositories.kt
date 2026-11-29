@@ -109,6 +109,9 @@ class FakeNotificationRepository(notifications: List<Notification> = emptyList()
     override fun viewNotifications(userId: String): Flow<List<Notification>> =
         notifications.map { list -> list.filter { it.userId == userId && !it.dismissed } }
 
+    override fun viewSentNotifications(senderId: String): Flow<List<Notification>> =
+        notifications.map { list -> list.filter { it.sentBy == senderId } }
+
     override suspend fun dismiss(notificationId: String): Result<Unit> {
         notifications.value = notifications.value.map {
             if (it.id == notificationId) it.copy(dismissed = true) else it

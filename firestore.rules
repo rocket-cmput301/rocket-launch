@@ -199,7 +199,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasAll(['userId', 'sentBy', 'type', 'message', 'createdAt', 'dismissed'])
         && request.resource.data.userId is string
         && request.resource.data.sentBy is string
-        && request.resource.data.type in ['SELECTED', 'NOT SELECTED', 'RESERVED', 'CANCELLED', 'REJECTED']
+        && request.resource.data.type in ['SELECTED', 'NOT SELECTED', 'RESERVED', 'CANCELLED', 'REJECTED', 'ANNOUNCEMENT']
         && request.resource.data.message is string
         && request.resource.data.message.size() <= 500
         && request.resource.data.createdAt is string
