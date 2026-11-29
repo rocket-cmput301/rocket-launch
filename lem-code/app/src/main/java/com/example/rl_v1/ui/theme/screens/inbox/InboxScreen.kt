@@ -15,18 +15,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.clickable
+import com.example.rl_v1.repository.isPast
+import com.example.rl_v1.ui.theme.components.Header1
 import com.example.rl_v1.ui.theme.components.PrimaryTextBox
+import java.time.LocalDate
 import com.example.rl_v1.ui.theme.components.ScreenHeader
 import com.example.rl_v1.ui.theme.viewmodel.CampsiteViewModel
 
-/** Inbox tab: the entrant's lottery results and reservation confirmations, updated live. */
+/**
+ * Inbox tab: the entrant's lottery results and reservation confirmations, updated live.
+ * Upcoming stays can also be tapped to message the campsite owner (US 02.06.01).
+ */
 @Composable
-fun InboxScreen(vm: CampsiteViewModel) {
+fun InboxScreen(vm: CampsiteViewModel, onMessage: (reservationId: String) -> Unit) {
     val reservations by vm.entrantReservations.collectAsStateWithLifecycle()
     val won by vm.userWonLotteries.collectAsStateWithLifecycle()
     val lost by vm.userLostLotteries.collectAsStateWithLifecycle()
     val campsites by vm.allCampsites.collectAsStateWithLifecycle()
     val notices = inboxItems(reservations, won, lost, campsites)
+
+    // stays that are still coming up or happening now; past and cancelled ones can't be messaged
+    val today = LocalDate.now().toString()
+    val upcoming = reservations.filter { !isPast(it, today) }
 
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -39,6 +50,18 @@ fun InboxScreen(vm: CampsiteViewModel) {
         }
         items(notices) { notice ->
             PrimaryTextBox(value = notice.text, label = notice.label, Modifier.fillMaxWidth())
+        }
+
+        if (upcoming.isNotEmpty()) {
+            item { Header1("Messages") }
+        }
+        items(upcoming, key = { it.id }) { reservation ->
+            val campsiteName = campsites.firstOrNull { it.id == reservation.campsiteId }?.name ?: "Campsite"
+            PrimaryTextBox(
+                value = "$campsiteName · ${reservation.checkInDate} to ${reservation.checkOutDate}",
+                label = "MESSAGE THE OWNER",
+                modifier = Modifier.fillMaxWidth().clickable { onMessage(reservation.id) }
+            )
         }
     }
 }

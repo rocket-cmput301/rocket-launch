@@ -13,6 +13,9 @@ import com.example.rl_v1.repository.FirestoreCampsiteRepository
 import com.example.rl_v1.repository.FirestoreLotteryRepository
 import com.example.rl_v1.repository.FirestoreReservationRepository
 import com.example.rl_v1.repository.LotteryRepository
+import com.example.rl_v1.repository.FirestoreMessageRepository
+import com.example.rl_v1.repository.MessageRepository
+import com.example.rl_v1.model.Message
 import com.example.rl_v1.repository.ReservationRepository
 import com.example.rl_v1.repository.cancelError
 import com.example.rl_v1.repository.stayNights
@@ -44,6 +47,7 @@ class CampsiteViewModel(
     private val campsiteRepo: CampsiteRepository = FirestoreCampsiteRepository(),
     private val reservationRepo: ReservationRepository = FirestoreReservationRepository(),
     private val lotteryRepo: LotteryRepository = FirestoreLotteryRepository(),
+    private val messageRepo: MessageRepository = FirestoreMessageRepository(),
     private var userId: String = requireNotNull(FirebaseAuth.getInstance().currentUser?.uid) { "sign in before creating CampsiteViewModel" }
 ) : ViewModel() {
 
@@ -249,6 +253,23 @@ class CampsiteViewModel(
                 _message.value = "Reservation rejected"
             } else {
                 _message.value = "Could not reject: ${result.exceptionOrNull()?.message}"
+            }
+        }
+    }
+
+    /** The messages about [reservationId] between its owner and entrant, updated live (US 02.06.01). */
+    fun messagesFor(reservationId: String): Flow<List<Message>> =
+        messageRepo.observeMessages(reservationId, userId)
+
+    /** Sends [text] to the other person on [reservation]; calls [onSent] if it worked. */
+    fun sendMessage(reservation: Reservation, text: String, onSent: () -> Unit = {}) {
+        viewModelScope.launch {
+            val result = messageRepo.sendMessage(reservation, userId, text)
+            if (result.isSuccess) {
+                _message.value = null
+                onSent()
+            } else {
+                _message.value = "Could not send: ${result.exceptionOrNull()?.message}"
             }
         }
     }

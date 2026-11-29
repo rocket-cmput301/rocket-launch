@@ -118,6 +118,33 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Messages between an owner and the entrant on a reservation (US 02.06.01)
+    match /messages/{messageId} {
+      // only the reservation's owner and entrant can read them
+      allow read: if request.auth != null
+        && request.auth.uid in resource.data.participantIds;
+
+      // you can only send as yourself, the two people must be the reservation's
+      // owner and entrant, and you must be one of them
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly([
+             'id', 'reservationId', 'senderId', 'participantIds', 'text', 'sentAt'
+           ])
+        && request.resource.data.id == messageId
+        && request.resource.data.senderId == request.auth.uid
+        && request.resource.data.participantIds == [
+             get(/databases/$(database)/documents/reservations/$(request.resource.data.reservationId)).data.ownerId,
+             get(/databases/$(database)/documents/reservations/$(request.resource.data.reservationId)).data.entrantId
+           ]
+        && request.auth.uid in request.resource.data.participantIds
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 1000;
+
+      // sent messages can't be edited or removed
+      allow update, delete: if false;
+    }
+
     // One document per booked night, id "{campsiteId}_{yyyy-MM-dd}".
     // Create-only, so a night that is already taken can't be booked again.
     match /bookedNights/{nightId} {

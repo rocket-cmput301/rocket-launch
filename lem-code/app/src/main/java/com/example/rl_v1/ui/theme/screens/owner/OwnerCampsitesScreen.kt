@@ -50,6 +50,7 @@ fun OwnerCampsitesScreen(
     onEdit: (campsiteId: String) -> Unit,       //edit campsite
     onCreateLottery: () -> Unit,                //create lottery
     onJoinLottery: () -> Unit,                  //add campsites to another owner's lottery (US 02.04.02)
+    onMessage: (reservationId: String) -> Unit, //message the entrant on a reservation (US 02.06.01)
     onViewWaitlist: (lotteryId: String) -> Unit,//view top lottery waitlist;
     onUpdate: (lotteryId: String) -> Unit,      //update top lottery;
     onViewDetails: (lotteryId: String) -> Unit  //view selected lottery details (not necessarily top lottery)
@@ -167,7 +168,10 @@ fun OwnerCampsitesScreen(
                             "$" + String.format(Locale.US, "%.2f", reservation.totalPrice),
                     label = campsiteName.uppercase()
                 )
-                SmallButtonPrimary("Reject", onClick = { vm.reject(reservation) })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SmallButtonPrimary("Message", onClick = { onMessage(reservation.id) })
+                    SmallButtonPrimary("Reject", onClick = { vm.reject(reservation) })
+                }
             }
         }
 

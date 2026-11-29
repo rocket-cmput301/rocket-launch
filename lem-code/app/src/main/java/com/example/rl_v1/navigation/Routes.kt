@@ -8,7 +8,7 @@ object Routes {
     const val CAMPSITE_REGISTRATION = "campsite_registration"
     const val OWNER_CAMPSITES = "owner_campsites"
     const val OWNER_EDIT = "owner_edit"                     // + "/{id}" (campsite id)
-    const val CONVERSATION = "conversation"
+    const val CONVERSATION = "conversation"                 // + "/{id}" (reservation id)
     const val FILTERS = "filters"
     const val CAMPSITE_SELECT = "campsite_select"
     const val LOTTERY_REGISTER = "lottery_register"

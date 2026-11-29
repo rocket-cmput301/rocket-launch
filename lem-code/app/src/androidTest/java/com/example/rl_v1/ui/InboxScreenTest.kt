@@ -24,7 +24,7 @@ class InboxScreenTest {
             reservations = FakeReservationRepository(listOf(testReservation)),
             lotteries = FakeLotteryRepository(won = listOf(wonLottery))
         )
-        composeRule.setContent { InboxScreen(vm) }
+        composeRule.setContent { InboxScreen(vm, onMessage = {}) }
 
         composeRule.waitUntil(5000) {
             composeRule.onAllNodesWithText("SELECTED").fetchSemanticsNodes().isNotEmpty()
@@ -36,7 +36,7 @@ class InboxScreenTest {
 
     @Test fun cancelledReservationShowsCancelled() {
         val vm = fakeViewModel(reservations = FakeReservationRepository(listOf(testReservation.copy(status = "cancelled"))))
-        composeRule.setContent { InboxScreen(vm) }
+        composeRule.setContent { InboxScreen(vm, onMessage = {}) }
 
         composeRule.waitUntil(5000) {
             composeRule.onAllNodesWithText("CANCELLED").fetchSemanticsNodes().isNotEmpty()
@@ -45,7 +45,7 @@ class InboxScreenTest {
     }
 
     @Test fun emptyInboxSaysSo() {
-        composeRule.setContent { InboxScreen(fakeViewModel()) }
+        composeRule.setContent { InboxScreen(fakeViewModel(), onMessage = {}) }
 
         composeRule.onNodeWithText("No notifications yet", substring = true).assertIsDisplayed()
     }
