@@ -158,7 +158,34 @@ service cloud.firestore {
               .affectedKeys().hasOnly(['campsiteIds', 'ownerIds'])
           && request.auth.uid in request.resource.data.ownerIds
           && request.resource.data.ownerIds.hasAll(resource.data.get('ownerIds', []))
-          && request.resource.data.campsiteId	s.hasAll(resource.data.campsiteIds);
+          && request.resource.data.campsiteIds.hasAll(resource.data.campsiteIds);
+    }
+
+    // In-app notices. Kept forever as the notification log; the recipient can only hide them.
+    // shortcut: any signed-in user can send a notice to anyone (the app sends them, not a server); move sending to Cloud Functions if spam becomes a problem.
+    match /notifications/{noticeId} {
+      // the recipient reads their own; admins will need a read rule here for the log-review story
+      allow read: if request.auth != null && resource.data.userId == request.auth.uid;
+
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['userId', 'sentBy', 'type', 'message', 'createdAt', 'dismissed'])
+        && request.resource.data.keys().hasAll(['userId', 'sentBy', 'type', 'message', 'createdAt', 'dismissed'])
+        && request.resource.data.userId is string
+        && request.resource.data.sentBy == request.auth.uid
+        && request.resource.data.type in ['SELECTED', 'NOT SELECTED', 'RESERVED', 'CANCELLED', 'REJECTED']
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 500
+        && request.resource.data.createdAt is string
+        && request.resource.data.dismissed == false;
+
+      // the recipient can only mark it dismissed
+      allow update: if request.auth != null
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dismissed'])
+        && request.resource.data.dismissed == true;
+
+      // notices are the log, so they are never deleted
+      allow delete: if false;
     }
 
     //WaitlistEntry Rule
