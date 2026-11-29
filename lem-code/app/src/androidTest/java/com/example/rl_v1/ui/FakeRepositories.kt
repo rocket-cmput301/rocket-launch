@@ -148,6 +148,10 @@ class FakeLotteryRepository(
         TODO("Not yet implemented")
     }
 
+    override suspend fun drawEndedLotteries(today: java.time.LocalDate): Int {
+        return 0        // the UI tests have no lotteries to draw
+    }
+
     override suspend fun updateAndCheckStatus(lotteryDocument: DocumentReference): Boolean {
         TODO("Not yet implemented")
     }

@@ -33,6 +33,26 @@ fun <T> drawLottery(waiting: List<T>, maxWinners: Int, random: Random = Random.D
     return shuffled.take(count) to shuffled.drop(count)
 }
 
+/**
+ * Lotteries that are ready for their automatic draw (US 02.05.01): not drawn yet, and the
+ * registration period ended before [today]. The end date is the last day entrants can join,
+ * so the draw happens the day after.
+ */
+fun lotteriesToDraw(lotteries: List<Lottery>, today: LocalDate): List<Lottery> {
+    val formatter = DateTimeFormatter.ofPattern("MM/dd/yyyy")   // lottery dates look like "05/07/2027"
+    val result = mutableListOf<Lottery>()
+    for (lottery in lotteries) {
+        if (lottery.drawn || lottery.registrationPeriod.endDate.isBlank()) {
+            continue
+        }
+        val registrationEnd = LocalDate.parse(lottery.registrationPeriod.endDate, formatter)
+        if (registrationEnd < today) {
+            result.add(lottery)
+        }
+    }
+    return result
+}
+
 class FirestoreLotteryRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
 ): LotteryRepository {
@@ -314,6 +334,35 @@ class FirestoreLotteryRepository(
         batch.commit().await()
 
         return winners.size
+    }
+
+    override suspend fun drawEndedLotteries(today: LocalDate): Int {
+        val allLotteries = lotteries.get().await().documents.mapNotNull { document ->
+            document.toObject(Lottery::class.java)?.copy(id = document.id)
+        }
+
+        var drawnCount = 0
+        for (lottery in lotteriesToDraw(allLotteries, today)) {
+            val document = lotteries.document(lottery.id)
+
+            // Two phones could open the app at the same time. The transaction reads "drawn" and
+            // sets it to true in one step, so only one of them gets to draw this lottery.
+            val claimed = firestore.runTransaction { transaction ->
+                val snapshot = transaction.get(document)
+                if (snapshot.getBoolean("drawn") == true) {
+                    false
+                } else {
+                    transaction.update(document, "drawn", true)
+                    true
+                }
+            }.await()
+
+            if (claimed) {
+                selectWinners(lottery.id)
+                drawnCount++
+            }
+        }
+        return drawnCount
     }
 
     /*

@@ -345,6 +345,20 @@ class CampsiteViewModel(
         }
     }
 
+    /** Called when the app opens: draws winners for lotteries whose registration period has ended (US 02.05.01) */
+    fun callDrawEndedLotteries() {
+        viewModelScope.launch {
+            try {
+                lotteryRepo.drawEndedLotteries(LocalDate.now())
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // the next app open tries again, so just log it
+                println("Could not draw ended lotteries: ${error.message}")
+            }
+        }
+    }
+
     /** Called when User wishes to opt out of a Won Lottery (US 01.07.01) */
     fun callDeclineOp(campID: String): Unit {
         viewModelScope.launch {

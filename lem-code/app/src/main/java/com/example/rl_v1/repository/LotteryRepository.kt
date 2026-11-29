@@ -5,6 +5,7 @@ import com.example.rl_v1.model.Lottery
 import com.example.rl_v1.model.WaitlistEntry
 import com.google.firebase.firestore.DocumentReference
 import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
 
 
 /** Reads and writes Campsite Lotteries. */
@@ -46,6 +47,9 @@ interface LotteryRepository {
 
     /** Randomly selects a number of Users in a Lottery waitlist to categorize as lottery winners; lottery.maxWinners is the attribute to use to indicate limit */
     suspend fun selectWinners(lotteryId: String): Int
+
+    /** Draws winners for every lottery whose registration period ended before [today] and hasn't been drawn yet; returns how many were drawn */
+    suspend fun drawEndedLotteries(today: LocalDate): Int
 
     /* --- External Functions --- */
 

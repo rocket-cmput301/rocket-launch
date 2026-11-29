@@ -158,6 +158,14 @@ service cloud.firestore {
           && request.auth.uid in request.resource.data.ownerIds
           && request.resource.data.ownerIds.hasAll(resource.data.get('ownerIds', []))
           && request.resource.data.campsiteIds.hasAll(resource.data.campsiteIds);
+
+      // Automatic draw (US 02.05.01): whichever signed-in user opens the app first
+      // marks the lottery drawn; it can only go from not drawn to drawn, and nothing else changes
+      allow update: if request.auth != null
+          && request.resource.data.diff(resource.data)
+              .affectedKeys().hasOnly(['drawn'])
+          && request.resource.data.drawn == true
+          && resource.data.get('drawn', false) == false;
     }
 
     //WaitlistEntry Rule

@@ -30,6 +30,9 @@ fun TempMainScreen(
     userViewModel: UserViewModel = viewModel()
 ) {
     val vm: CampsiteViewModel = viewModel()
+
+    // Each time the app opens, draw winners for any lottery whose registration has ended (US 02.05.01)
+    LaunchedEffect(Unit) { vm.callDrawEndedLotteries() }
     val userUiState by userViewModel.uiState.collectAsStateWithLifecycle()
     val isAdmin = userUiState.profile?.role?.contains(UserRole.ADMIN) == true
 
