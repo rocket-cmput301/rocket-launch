@@ -12,6 +12,7 @@ import com.example.rl_v1.ui.theme.viewmodel.CampsiteViewModel
 import com.google.firebase.firestore.DocumentReference
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 
 /** Keeps campsites in a list instead of Firestore, so UI tests don't need the internet. */
@@ -125,13 +126,13 @@ class FakeLotteryRepository(
     }
 
     override fun observeLotteriesByOwner(ownerId: String): Flow<List<Lottery>> {
-        TODO("Not yet implemented")
+        return emptyFlow()          //roughly 10-11 UI tests fail if this isn't implemented, but they don't actually need this implementation, so just fill with an empty return
     }
 
     override fun observeWaitlistUsersByOwner(
-        campsiteId: String,
+        lotteryId: String,
         ownerId: String
-    ): Flow<Lottery> {
+    ): Flow<List<WaitlistEntry>> {
         TODO("Not yet implemented")
     }
 

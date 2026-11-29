@@ -7,6 +7,7 @@ import com.example.rl_v1.model.DateAvailability
 import com.example.rl_v1.model.Filters
 import com.example.rl_v1.model.Lottery
 import com.example.rl_v1.model.Reservation
+import com.example.rl_v1.model.WaitlistEntry
 import com.example.rl_v1.repository.CampsiteRepository
 import com.example.rl_v1.repository.FirestoreCampsiteRepository
 import com.example.rl_v1.repository.FirestoreLotteryRepository
@@ -28,6 +29,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import com.example.rl_v1.search.filterBy
 import java.time.LocalDate
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.newCoroutineContext
 
 /**
  * connects campsite and reservation screens to Firestore.
@@ -37,9 +42,7 @@ class CampsiteViewModel(
     private val campsiteRepo: CampsiteRepository = FirestoreCampsiteRepository(),
     private val reservationRepo: ReservationRepository = FirestoreReservationRepository(),
     private val lotteryRepo: LotteryRepository = FirestoreLotteryRepository(),
-    private val userId: String = requireNotNull(
-        FirebaseAuth.getInstance().currentUser?.uid
-    ) { "sign in before creating CampsiteViewModel" }
+    private var userId: String = requireNotNull(FirebaseAuth.getInstance().currentUser?.uid) { "sign in before creating CampsiteViewModel" }
 ) : ViewModel() {
 
     private val _message = MutableStateFlow<String?>(null)
@@ -54,12 +57,6 @@ class CampsiteViewModel(
     val ownerCampsites = campsiteRepo
         .observeCampsitesByOwner(userId)
         .asState(emptyList())
-
-    /** dev test function -- won't be called  in the final product */
-    fun specificOwnerSite(ownerID: String): StateFlow<List<Campsite>> {
-        return campsiteRepo.observeCampsitesByOwner(ownerId = ownerID).asState(emptyList())
-    }
-
 
     private val _searchQuery = MutableStateFlow("")
 
@@ -153,7 +150,6 @@ class CampsiteViewModel(
                         rules = rules.trim(),
                         cancellationPolicy = cancellationPolicy.trim(),
                         availability = DateAvailability(startDate = availableFrom.trim(), endDate = availableTo.trim()),
-                        //lottery = null      //must be set separately
                     )
                 )
 
@@ -299,12 +295,17 @@ class CampsiteViewModel(
         .observeLotteriesByUser(userId = userId, type = "Not Selected")
         .asState(emptyList())
 
-    //-------------- LOTTERY JOIN/LEAVE CALL FUNCTIONS --------------
+    var ownerOwnedLotteries = lotteryRepo
+        .observeLotteriesByOwner(ownerId = userId)                        //actual
+        .asState(emptyList())
+
+    //-------------- LOTTERY CALL FUNCTIONS; functions that bridge the FirestoreLotteryRepository and a separate Composable file --------------
     fun callJoinLottery(campID: String){
         viewModelScope.launch {
             val lotID = lotteryRepo.getLotteryID(campID)          //find the lottery in 'lotteries' collection in Firestore based on campsite ID
-            lotteryRepo.joinWaitlist(lotteryId = lotID.toString(), entrantId = userId,)
+            lotteryRepo.joinWaitlist(lotteryId = lotID.toString(), entrantId = userId)
         }
+        println("my user id: ${userId}")
     }
 
     fun callLeaveLottery(campID: String): Unit{
@@ -314,7 +315,7 @@ class CampsiteViewModel(
         }
     }
 
-    /** Called when Lottery is to select its winners ; called when a lottery's registration period ends */
+    /** Called when Lottery is to select its winners ; called when a lottery's registration period ends; how is this implemented though */
     fun callWinnerSelection(campID: String): Unit{
         viewModelScope.launch {
             val lotID = lotteryRepo.getLotteryID(campID = campID)
@@ -330,6 +331,15 @@ class CampsiteViewModel(
         }
     }
 
+    /** Called when an Owner is viewing the details of a lottery */
+    fun callViewOwnerWaitlistEntries(lotteryID: String): Flow<List<WaitlistEntry>> {
+        return lotteryRepo.observeWaitlistUsersByOwner(
+            lotteryId = lotteryID,
+            ownerId = userId                          //actual; waiting for roles
+        )
+    }
+
+
     /** DEV TEST FUNCTION: used to reset all Waitlist Entries */
     fun resetEntries(){
         viewModelScope.launch {
@@ -338,21 +348,23 @@ class CampsiteViewModel(
     }
     //-------------- LOTTERY JOIN/LEAVE CALL FUNCTIONS --------------
 
-    /** Called when Owner wishes to publish their lottery */
+    /** Called when Owner wishes to publish their lottery
+     *
+     *  Since FirestoreLotteryRepository checks the userId vm provides, ownerID doesn't need to be passed here
+     *
+     *  @returns nothing
+     * */
     fun callPublishLottery(
         campsiteIDs: List<String>,
-        ownerID: String,
         registrationPeriod: DateAvailability,
         bookingPeriod: DateAvailability,
         maxWinners: Int,
         capacity: Int?,
-        onDone: () -> Unit = {}
     ){
         viewModelScope.launch {
             try{
                 lotteryRepo.publishLottery(
                     Lottery(id="",  campsiteIds = campsiteIDs, ownerId = userId, registrationPeriod = registrationPeriod, bookingPeriod = bookingPeriod, maxWinners = maxWinners, capacity = capacity)
-                //Lottery(id="",  campsiteIds = campsiteIDs, ownerId = ownerID, registrationPeriod = registrationPeriod, bookingPeriod = bookingPeriod, maxWinners = maxWinners, capacity = capacity)
                 )
                 _message.value = "Published Lottery"
             }
@@ -362,6 +374,37 @@ class CampsiteViewModel(
                 _message.value = "Could not publish: ${error.message}"
             }
         }
+    }
 
+    /**
+     * Called when Owner wishes to UPDATE an existing lottery
+     *
+     * Since FirestoreLotteryRepository checks the userId vm provides, ownerID doesn't need to be passed here
+     *
+     * @returns nothing
+     * */
+    fun callUpdateLottery(
+        lotteryID: String,
+        newCampsiteIDs: List<String>,
+        newRegistrationPeriod: DateAvailability,
+        newBookingPeriod: DateAvailability,
+        newMaxWinners: Int,
+        newCapacity: Int?
+    ){
+        viewModelScope.launch {
+            try{
+                lotteryRepo.updateLottery(
+                    Lottery(id=lotteryID,  campsiteIds = newCampsiteIDs, ownerId = userId, registrationPeriod = newRegistrationPeriod, bookingPeriod = newBookingPeriod, maxWinners = newMaxWinners, capacity = newCapacity)
+                )
+
+                _message.value = "Updated Lottery"
+            }
+            catch (error: CancellationException){
+                throw error
+            } catch (error: Exception){
+                println(error)
+                _message.value = "Could not update: ${error.message}"
+            }
+        }
     }
 }
