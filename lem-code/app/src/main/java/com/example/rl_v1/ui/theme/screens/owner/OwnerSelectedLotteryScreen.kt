@@ -50,6 +50,7 @@ fun OwnerSelectedLotteryScreen(
     onViewWaitlist: (lotteryId: String) -> Unit,
     onSend: () -> Unit,
     onMessage: (reservationId: String) -> Unit,     //open a reservation's messages (US 02.06.01)
+    onViewSent: () -> Unit,                         //list of notifications you sent (US 02.10.02)
     ){
 
     BackHandler(onBack=onBack)
@@ -110,9 +111,7 @@ fun OwnerSelectedLotteryScreen(
             LargeButtonPrimary(text = "Send waitlist announcement", onClick = onSend)
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)){
-                PrimaryClickableText(text = "Sent notices", textColor = DarkGreen, onClick = {
-                    //TODO: view announcements made to entrants in THIS waitlist (US 02.10.02?)
-                })
+                PrimaryClickableText(text = "Sent notices", textColor = DarkGreen, onClick = onViewSent)    //US 02.10.02
                 PrimaryClickableText(text = "Reservation messages", textColor = DarkGreen, onClick = {
                     showMessages = !showMessages        //shows or hides this lottery's reservations (US 02.06.01)
                 })
