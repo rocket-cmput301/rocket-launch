@@ -129,6 +129,10 @@ class FakeLotteryRepository(
         return emptyFlow()          //roughly 10-11 UI tests fail if this isn't implemented, but they don't actually need this implementation, so just fill with an empty return
     }
 
+    override suspend fun addCampsitesToLottery(lotteryId: String, ownerId: String, campsiteIds: List<String>) {
+        TODO("Not yet implemented")
+    }
+
     override fun observeWaitlistUsersByOwner(
         lotteryId: String,
         ownerId: String
