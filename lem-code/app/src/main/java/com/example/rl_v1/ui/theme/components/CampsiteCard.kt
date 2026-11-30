@@ -92,6 +92,7 @@ fun CampsiteCard(
                     color = DarkGreen
                 )
             }
+            CampsiteStatusBadge(campsite.status)
             trailing?.invoke()
         }
     }
