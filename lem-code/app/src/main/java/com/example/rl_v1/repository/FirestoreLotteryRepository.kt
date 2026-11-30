@@ -14,6 +14,7 @@ import com.example.rl_v1.model.WaitlistEntry
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -56,8 +57,8 @@ fun lotteriesToDraw(lotteries: List<Lottery>, today: LocalDate): List<Lottery> {
 class FirestoreLotteryRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
 ): LotteryRepository {
-    private val lotteries = firestore.collection("lotteries")
-    private val waitlistEntries = firestore.collection("waitlistEntries")   //almost implemented
+    private val lotteries: CollectionReference = firestore.collection("lotteries")
+    private val waitlistEntries: CollectionReference = firestore.collection("waitlistEntries")   //almost implemented
 
     /** Saves a new Lottery and returns it with its generated document ID */
     override suspend fun publishLottery(lottery: Lottery): Lottery {
@@ -76,38 +77,15 @@ class FirestoreLotteryRepository(
     }
 
     /** Updates a new lottery and returns its already existing document ID  */
-    override suspend fun updateLottery(lottery: Lottery) {
+    override suspend fun updateLottery(lottery: Lottery): Unit {
         require(lottery.ownerId.isNotBlank()) { "An owner is required" }
         require(lottery.campsiteIds.isNotEmpty()) { "No campsites have been selected for this lottery update." }
         require(lottery.registrationPeriod.startDate.isNotEmpty() && lottery.registrationPeriod.endDate.isNotEmpty()) { "Registration Period invalid." }
         require(lottery.bookingPeriod.startDate.isNotEmpty() && lottery.bookingPeriod.endDate.isNotEmpty()) { "Booking period invalid." }
         require(lottery.maxWinners > 0) { "Requires positive (>0) number of lottery winners" }
 
-        val currentUser = FirebaseAuth.getInstance().currentUser
-        /* -- Lottery Updating Debugging; will keep around for 1 commit
-        println("========== LOTTERY DEBUG ==========")
-        println("Authenticated UID: ${currentUser?.uid}")
-        println("Lottery owner ID: ${lottery.ownerId}")
-        println("Lottery document ID: ${lottery.id}")
-        -- Lottery Updating Debugging; will keep around for 1 commit
-         */
         val document = lotteries.document(lottery.id)
         val snapshot = document.get().await()
-
-        /* -- Lottery Updating Debugging; will keep around for 1 commit
-        println("Snapshot exists: ${snapshot.exists()}")
-        println("Stored owner ID: ${snapshot.getString("ownerId")}")
-
-        println("Kotlin ownership check: ${
-            snapshot.getString("ownerId") == lottery.ownerId
-        }")
-
-        println("Firebase ownership check: ${
-            snapshot.getString("ownerId") == currentUser?.uid
-        }")
-        println("===================================")
-        -- Lottery Updating Debugging; will keep around for 1 commit
-        */
 
         require(snapshot.exists()) { "This lottery no longer exists" }
 
@@ -151,7 +129,7 @@ class FirestoreLotteryRepository(
             else{
                 // one fixed id per entrant and lottery, so a double tap writes the same entry instead of a second one
                 waitlistEntries.document("${lotteryId}_$entrantId").set(newEntry).await()
-                // TODO: notify the user of successful join via UI: banner pop-up notification? or switch to Activity Screen? (US 01.03.01)
+                //notification of successful join is in Inbox
             }
 
         }

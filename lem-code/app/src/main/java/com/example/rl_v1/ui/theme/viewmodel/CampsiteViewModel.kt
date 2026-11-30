@@ -428,7 +428,7 @@ class CampsiteViewModel(
     }
 
     /** rejects a reservation on one of the current user's campsites. */
-    fun reject(reservation: Reservation) {
+    fun reject(reservation: Reservation): Unit {
         _message.value = "Rejecting..."
 
         viewModelScope.launch {
@@ -466,7 +466,7 @@ class CampsiteViewModel(
         cancelError(reservation, userId, LocalDate.now().toString()) == null
 
     /** cancels one of the current user's reservations. */
-    fun cancel(reservation: Reservation) {
+    fun cancel(reservation: Reservation): Unit {
         _message.value = "Cancelling..."
         viewModelScope.launch {
             val result = reservationRepo.cancel(reservation.id, userId)
@@ -514,14 +514,14 @@ class CampsiteViewModel(
         }
     }
 
-    /** "Hinton Pines · 2027-05-07 to 2027-05-09 · Confirmation res1", for reservation notices. */
+    /** "Hinton Pines Â· 2027-05-07 to 2027-05-09 Â· Confirmation res1", for reservation notices. */
     private fun stayText(
         reservation: Reservation,
         // allCampsites is only filled while a screen is showing it, hence the fallback
         name: String = allCampsites.value
             .firstOrNull { it.id == reservation.campsiteId }?.name ?: "Your campsite"
     ): String {
-        return "$name · ${reservation.checkInDate} to ${reservation.checkOutDate} · Confirmation ${reservation.id}"
+        return "$name Â· ${reservation.checkInDate} to ${reservation.checkOutDate} Â· Confirmation ${reservation.id}"
     }
 
     /** The current user's notices that aren't dismissed, newest first. */
@@ -535,7 +535,7 @@ class CampsiteViewModel(
         .asState(emptyList())
 
     /** Hides a notice from the Inbox. It stays saved in Firestore as part of the notification log. */
-    fun dismiss(notificationId: String) {
+    fun dismiss(notificationId: String): Unit {
         viewModelScope.launch {
             notificationRepo.dismiss(notificationId).onFailure {
                 _message.value = "Could not dismiss: ${it.message}"
@@ -605,7 +605,6 @@ class CampsiteViewModel(
                 entrantId = userId
             )
         }
-        println("my user id: ${userId}")
     }
 
     fun callLeaveLottery(campID: String): Unit {

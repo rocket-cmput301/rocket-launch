@@ -9,23 +9,29 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.example.rl_v1.model.ModeratedImageItem
 import com.example.rl_v1.model.UserRole
 import com.example.rl_v1.model.UserStatus
+import com.example.rl_v1.repository.AdminImageModerationRepository
+import com.example.rl_v1.repository.ImageRepository
 import com.example.rl_v1.ui.theme.components.BottomTab
 import com.example.rl_v1.ui.theme.screens.CampsiteEditScreen
 import com.example.rl_v1.ui.theme.screens.CampsiteRegistrationScreen
 import com.example.rl_v1.ui.theme.screens.LotteryRegistrationScreen
 import com.example.rl_v1.ui.theme.screens.activity.ActivityScreen
 import com.example.rl_v1.ui.theme.screens.admin.AdminCampsitesScreen
+import com.example.rl_v1.ui.theme.screens.admin.AdminImagesScreen
 import com.example.rl_v1.ui.theme.screens.admin.AdminProfilesScreen
 import com.example.rl_v1.ui.theme.screens.admin.AdminScreen
 import com.example.rl_v1.ui.theme.screens.explore.CampsiteDetailsScreen
@@ -50,6 +56,7 @@ import com.example.rl_v1.ui.theme.screens.reservation.ReservationConfirmedScreen
 import com.example.rl_v1.ui.theme.screens.reservation.SelectDatesScreen
 import com.example.rl_v1.ui.theme.viewmodel.CampsiteViewModel
 import com.example.rl_v1.ui.theme.viewmodel.UserViewModel
+import kotlinx.coroutines.launch
 
 private val idArgument = listOf(
     navArgument("id") { type = NavType.StringType }
@@ -88,6 +95,11 @@ fun AppNavHost(
             phone = currentProfile?.phone.orEmpty()
         )
     }
+
+    val imageRepository: ImageRepository = remember {
+        AdminImageModerationRepository()
+    }
+    val coroutineScope = rememberCoroutineScope()
 
     NavHost(
         navController = navController,
@@ -164,6 +176,13 @@ fun AppNavHost(
                     onBack = { navController.popBackStack() },
                     onJoin = {
                         vm.callJoinLottery(campID = campsite.id)
+                        navController.navigate(BottomTab.Activity.name) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     }
                 )
             }
@@ -444,8 +463,7 @@ fun AppNavHost(
                 OwnerLotteryUpdateScreen(
                     vm = vm,
                     targetLottery = lotteryFound,
-                    onBack = { navController.popBackStack() },
-                    onDone = { navController.popBackStack() }
+                    onBack = { navController.popBackStack() }
                 )
             }
         }
@@ -530,6 +548,7 @@ fun AppNavHost(
         composable(Routes.ADMIN_CAMPSITES) {
             val allCampsites by vm.allCampsites.collectAsStateWithLifecycle()
             val allUsers by userViewModel.allUsers.collectAsStateWithLifecycle()
+            val isLoadingUsers by userViewModel.isLoadingUsers.collectAsStateWithLifecycle()
             val campsiteMessage by vm.message.collectAsStateWithLifecycle()
 
             LaunchedEffect(isAdmin, userUiState.isLoading) {
@@ -552,6 +571,8 @@ fun AppNavHost(
                     campsites = allCampsites,
                     users = allUsers,
                     statusMessage = campsiteMessage,
+                    isRefreshing = isLoadingUsers,
+                    onRefresh = { userViewModel.loadAllUsers() },
                     onToggleRemoved = { campsiteId, removed, onResult ->
                         vm.setCampsiteRemovedByAdmin(
                             campsiteId,
@@ -565,6 +586,71 @@ fun AppNavHost(
         }
 
         composable(Routes.ADMIN_IMAGES) {
+            val allCampsites by vm.allCampsites.collectAsStateWithLifecycle()
+            val allUsers by userViewModel.allUsers.collectAsStateWithLifecycle()
+
+            LaunchedEffect(isAdmin, userUiState.isLoading) {
+                if (!userUiState.isLoading && !isAdmin) {
+                    navController.navigate(BottomTab.Explore.name) {
+                        popUpTo(BottomTab.Explore.name) {
+                            inclusive = false
+                        }
+                        launchSingleTop = true
+                    }
+                }
+            }
+
+            if (isAdmin) {
+                var images by remember {
+                    mutableStateOf<List<ModeratedImageItem>>(emptyList())
+                }
+                var isLoadingImages by remember {
+                    mutableStateOf(false)
+                }
+                var imagesErrorMessage by remember {
+                    mutableStateOf<String?>(null)
+                }
+
+                val loadImages: () -> Unit = {
+                    if (!isLoadingImages) {
+                        coroutineScope.launch {
+                            isLoadingImages = true
+                            imagesErrorMessage = null
+                            imageRepository.loadAllImages()
+                                .onSuccess { loaded ->
+                                    images = loaded
+                                }
+                                .onFailure { throwable ->
+                                    imagesErrorMessage =
+                                        throwable.localizedMessage
+                                            ?: "Failed to load storage images."
+                                }
+                            isLoadingImages = false
+                        }
+                    }
+                }
+
+                AdminImagesScreen(
+                    images = images,
+                    campsites = allCampsites,
+                    users = allUsers,
+                    isLoading = isLoadingImages,
+                    errorMessage = imagesErrorMessage,
+                    onLoadImages = loadImages,
+                    onRemoveImage = { item, onResult ->
+                        coroutineScope.launch {
+                            val result = imageRepository.removeImage(item)
+                            if (result.isSuccess) {
+                                images = images.filterNot {
+                                    it.fullPath == item.fullPath
+                                }
+                            }
+                            onResult(result)
+                        }
+                    },
+                    onBack = { navController.popBackStack() }
+                )
+            }
         }
 
         composable(Routes.ADMIN_RATINGS) {
