@@ -7,7 +7,7 @@
  *  @property distanceFilter Indicates maximum kilometer radius of campsites to be shown
  *  @property dates Indicates date range of Campsites available to be shown
  *  @property numGuests Indicates max number of guests a Campsite can accommodate
- *  @property preferences Indicates geographical preferences a User prefers
+ *  @property preferences Indicates geographical preferences a User prefers | IS NOW UNUSED / DISCONTINUED
  */
 
 package com.example.rl_v1.model

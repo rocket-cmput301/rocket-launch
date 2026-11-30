@@ -13,7 +13,7 @@ class CampsiteDetailsScreenTest {
     val composeRule = createComposeRule()
 
     @Test fun showsNameAndLocation() {
-        composeRule.setContent { CampsiteDetailsScreen(hintonPines, onBack = {}, onJoin = {}) }
+        composeRule.setContent { CampsiteDetailsScreen(correspondingLots = emptyList(), message = "", lotNames = emptyMap(), campsite = hintonPines, onBack = {}, onJoin = {}) }
 
         composeRule.onNodeWithText("Hinton Pines").assertIsDisplayed()
         composeRule.onNodeWithText("Hinton, AB").assertIsDisplayed()

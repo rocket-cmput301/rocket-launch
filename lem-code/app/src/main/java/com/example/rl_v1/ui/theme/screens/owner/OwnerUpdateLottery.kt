@@ -260,12 +260,7 @@ fun OwnerLotteryUpdateScreen(
                         newCapacity = if (waitlistCapacity.toInt() == -1) null else waitlistCapacity.toInt()
                     )
                 }
-
             })
         }
     }
-
-
-
-
 }

@@ -45,8 +45,8 @@ fun ActivityScreen(
     val reservations by vm.entrantReservations.collectAsStateWithLifecycle()
     val campsites by vm.allCampsites.collectAsStateWithLifecycle()
     val joinedLotteries by vm.userJoinedLotteries.collectAsStateWithLifecycle()
-    val selectedLotteries by vm.userWonLotteries.collectAsStateWithLifecycle()       //haven't been implemented yet
-    val notSelectedLotteries by vm.userLostLotteries.collectAsStateWithLifecycle()   //haven't been implemented yet
+    val selectedLotteries by vm.userWonLotteries.collectAsStateWithLifecycle()
+    val notSelectedLotteries by vm.userLostLotteries.collectAsStateWithLifecycle()
 
     val today = LocalDate.now().toString()
     val shownReservations = when (reservationFilter) {
@@ -182,7 +182,7 @@ fun ActivityScreen(
                             text = "Confirm Leave",
                             textColor = DarkGreen,
                             onClick = {
-                                vm.callLeaveLottery(lottery.campsiteIds[0])     //remove first campsite, if its a list it removes it anyway due to filter in callLeave()
+                                vm.callLeaveLottery(lottery.id)
                             },
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -196,7 +196,9 @@ fun ActivityScreen(
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
-                    SmallButtonPrimary(text = "Dev Test Lottery Selection", onClick = {vm.callWinnerSelection(lottery.campsiteIds[0])})     //TEST BUTTON JUST TO WIN A LOTTERY
+                    SmallButtonPrimary(text = "Dev Test Lottery Selection", onClick = {
+                        vm.callWinnerSelection(lottery.id)
+                    })     //TEST BUTTON JUST TO WIN A LOTTERY; may use during DEMO
                 }
             }
             if (notSelectedLotteries.isEmpty()){

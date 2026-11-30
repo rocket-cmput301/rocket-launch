@@ -3,10 +3,12 @@ package com.example.rl_v1.ui.theme.viewmodel
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import coil3.request.SuccessResult
 import com.example.rl_v1.model.Campsite
 import com.example.rl_v1.model.CampsiteStatus
 import com.example.rl_v1.model.DateAvailability
 import com.example.rl_v1.model.Filters
+import com.example.rl_v1.model.JoinWaitlistResult
 import com.example.rl_v1.model.Lottery
 import com.example.rl_v1.model.Notification
 import com.example.rl_v1.model.Reservation
@@ -135,9 +137,6 @@ class CampsiteViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _filters = MutableStateFlow(Filters())
-
-    /** the filters currently selected on the filter screen. */
-    val filters: StateFlow<Filters> = _filters
 
     /** Replaces the current filters, using a default for anything not given. */
     fun setFilters(
@@ -464,15 +463,15 @@ class CampsiteViewModel(
         .observeLotteriesByUser(userId = userId, type = "Joined")
         .asState(emptyList())
 
-    var userWonLotteries = lotteryRepo                                      //implementing currently
+    var userWonLotteries = lotteryRepo
         .observeLotteriesByUser(userId = userId, type = "Selected")
         .asState(emptyList())
-    var userLostLotteries = lotteryRepo                                     //not implemented yet
+    var userLostLotteries = lotteryRepo
         .observeLotteriesByUser(userId = userId, type = "Not Selected")
         .asState(emptyList())
 
     var ownerOwnedLotteries = lotteryRepo
-        .observeLotteriesByOwner(ownerId = userId)                        //actual
+        .observeLotteriesByOwner(ownerId = userId)
         .asState(emptyList())
 
     /** Open lotteries made by other owners that this owner could add campsites to (US 02.04.02) */
@@ -496,25 +495,52 @@ class CampsiteViewModel(
     }
 
     //-------------- LOTTERY CALL FUNCTIONS; functions that bridge the FirestoreLotteryRepository and a separate Composable file --------------
-    fun callJoinLottery(campID: String): Unit{
+    fun callJoinLottery(lotID: String, onSuccess: () -> Unit): Unit{
         viewModelScope.launch {
-            val lotID = lotteryRepo.getLotteryID(campID)          //find the lottery in 'lotteries' collection in Firestore based on campsite ID
-            lotteryRepo.joinWaitlist(lotteryId = lotID.toString(), entrantId = userId)
+            try {
+                val result = lotteryRepo.joinWaitlist(
+                    lotteryId = lotID,
+                    entrantId = userId
+                )
+                _message.value = when (result) {
+                    JoinWaitlistResult.SUCCESS ->
+                        "Successfully joined lottery."
+
+                    JoinWaitlistResult.ALREADY_JOINED ->
+                        "You have already joined this lottery."
+
+                    JoinWaitlistResult.FULL ->
+                        "This lottery is full."
+
+                    JoinWaitlistResult.COMPLETED ->
+                        "This lottery has already been completed."
+
+                    JoinWaitlistResult.NOT_FOUND ->
+                        "Error joining this lottery."
+                }
+
+                if (result == JoinWaitlistResult.SUCCESS){
+                    onSuccess()
+                }
+
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _message.value = "Could not join lottery: ${error.message}"
+            }
         }
     }
 
-    fun callLeaveLottery(campID: String): Unit{
+    fun callLeaveLottery(lotID: String): Unit{
         viewModelScope.launch {
-            val lotID = lotteryRepo.getLotteryID(campID)          //find the lottery in 'lotteries' collection in Firestore based on campsite ID
-            lotteryRepo.leaveWaitlist(lotteryId = lotID.toString(), entrantId = userId)
+            lotteryRepo.leaveWaitlist(lotteryId = lotID, entrantId = userId)
         }
     }
 
     /** Called when Lottery is to select its winners ; called when a lottery's registration period ends; how is this implemented though */
-    fun callWinnerSelection(campID: String): Unit{
+    fun callWinnerSelection(lotID: String): Unit{
         viewModelScope.launch {
-            val lotID = lotteryRepo.getLotteryID(campID = campID)
-            lotteryRepo.selectWinners(lotteryId = lotID.toString())
+            lotteryRepo.selectWinners(lotteryId = lotID)
         }
     }
 
@@ -547,6 +573,15 @@ class CampsiteViewModel(
             ownerId = userId                          //actual; waiting for roles
         )
     }
+
+    /** Called when a CampsiteDetailsScreen is opened; passes a list of lotteries this campsite is in so the User can choose*/
+
+    fun callFindAssociatedLotteries(campsiteID: String): Flow<List<Lottery>>{
+       return lotteryRepo.findAssociatedLotteries(
+           campsiteID = campsiteID
+       )
+    }
+
 
 
     /** DEV TEST FUNCTION: used to reset all Waitlist Entries */

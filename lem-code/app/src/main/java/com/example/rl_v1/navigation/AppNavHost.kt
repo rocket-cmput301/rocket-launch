@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -119,14 +120,38 @@ fun AppNavHost(
         composable("${Routes.CAMPSITE_DETAILS}/{id}", arguments = idArgument) { entry ->
             val id = entry.arguments?.getString("id")
             val all by vm.allCampsites.collectAsStateWithLifecycle()
+            val message by vm.message.collectAsStateWithLifecycle()
             val campsite = all.firstOrNull { it.id == id }
+            val correspondingLotteries = campsite?.id?.let { id ->      //pass all the lotteries this campsite may be associated with
+                vm.callFindAssociatedLotteries(campsiteID = id)
+            }
             if (campsite != null) {
+                val lots by correspondingLotteries      //collect flow data
+                    ?.collectAsStateWithLifecycle(initialValue = emptyList())
+                    ?: remember { mutableStateOf(emptyList()) }
+
+                val lotNames = lots.associate { lottery ->
+                    lottery.id to lottery.campsiteIds.mapNotNull { campsiteId ->
+                        all.firstOrNull {it.id == campsiteId}?.name
+                    }
+
+                }
                 CampsiteDetailsScreen(
+                    correspondingLots = lots,
+                    lotNames = lotNames,
+                    message = message,
                     campsite = campsite,
                     onBack = { navController.popBackStack() },
-                    onJoin = {
-                        vm.callJoinLottery(campID = campsite.id)    //the Real Lottery Repo
-                        //navController.navigate(BottomTab.Activity.name)         // commented for now since a bug arises where 'Explore' in navbar doesn't work if this gets called
+                    onJoin = { lotId ->
+                        vm.callJoinLottery(lotId){
+                            navController.navigate(BottomTab.Activity.name) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
                     }
                 )
             }
@@ -307,7 +332,7 @@ fun AppNavHost(
                     vm = vm,
                     targetLottery = lotteryFound,
                     onBack = { navController.popBackStack() },
-                    //onDone = { navController.popBackStack() },  //double check
+                    onDone = { lotId -> navController.navigate("${Routes.LOTTERY_DETAILS}/$lotId")  }
                 )
             }
 
