@@ -147,6 +147,9 @@ class CampsiteViewModel(
 
     private val _filters = MutableStateFlow(Filters())
 
+    /** the filters currently selected on the filter screen. */
+    val filters: StateFlow<Filters> = _filters
+
     /** Replaces the current filters, using a default for anything not given. */
     fun setFilters(
         distanceFilter: Int = 10,

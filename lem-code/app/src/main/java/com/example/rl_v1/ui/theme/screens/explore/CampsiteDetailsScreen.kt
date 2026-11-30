@@ -452,4 +452,4 @@ private fun CampsiteDetailsScreenPreview() {
             lotteryJoinBy = "Jun 12"
         )
     }
-}
+}*/

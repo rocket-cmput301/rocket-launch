@@ -16,7 +16,7 @@ class ExploreScreenTest {
     val composeRule = createComposeRule()
 
     @Test fun searchingNarrowsTheCount() {
-        composeRule.setContent { ExploreScreen(fakeViewModel(), onSwipeUp = {}, onOpenFilters = {}) }
+        composeRule.setContent { ExploreScreen(fakeViewModel(), onSwipeUp = {}, onOpenFilters = {}, onCampsiteClick = {}) }
 
         composeRule.onNode(hasSetTextAction()).performTextInput("Hinton")
 
