@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -126,7 +127,11 @@ fun AppNavHost(
                     onBack = { navController.popBackStack() },
                     onJoin = {
                         vm.callJoinLottery(campID = campsite.id)    //the Real Lottery Repo
-                        //navController.navigate(BottomTab.Activity.name)         // commented for now since a bug arises where 'Explore' in navbar doesn't work if this gets called
+                        navController.navigate(BottomTab.Activity.name){
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }         // commented for now since a bug arises where 'Explore' in navbar doesn't work if this gets called
                     }
                 )
             }
