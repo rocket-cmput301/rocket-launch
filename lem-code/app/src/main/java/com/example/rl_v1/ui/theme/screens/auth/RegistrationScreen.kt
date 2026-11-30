@@ -140,27 +140,6 @@ fun RegistrationScreen(
 
         Spacer(Modifier.height(8.dp))
 
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Cream),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = "Generated User ID",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = GreyGreen
-                )
-                Text(
-                    text = generatedUserId,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Forest
-                )
-            }
-        }
-
         Column {
             AppInputTextField(
                 value = name,
