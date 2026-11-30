@@ -83,7 +83,7 @@ fun ProfileScreen(
     onRegisterLottery: () -> Unit = {},
     onEditProfilePicture: () -> Unit = {},
     onEditPersonalInformation: () -> Unit = {},
-    onEditPreferences: () -> Unit = {}, // TODO: no preferences screen yet
+    //onEditPreferences: () -> Unit = {},  ; no longer using preferences
     onEditAccessibility: () -> Unit = {},
     onSaveProfile: () -> Unit = {},
     onDeleteProfile: () -> Unit = {},

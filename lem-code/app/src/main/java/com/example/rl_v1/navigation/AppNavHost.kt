@@ -33,11 +33,13 @@ import com.example.rl_v1.ui.theme.screens.explore.ExploreScreen
 import com.example.rl_v1.ui.theme.screens.explore.MakeFilterScreen
 import com.example.rl_v1.ui.theme.screens.inbox.ConversationScreen
 import com.example.rl_v1.ui.theme.screens.inbox.InboxScreen
+import com.example.rl_v1.ui.theme.screens.owner.OwnerAnnouncementScreen
 import com.example.rl_v1.ui.theme.screens.owner.OwnerLotteryUpdateScreen
 import com.example.rl_v1.ui.theme.screens.owner.OwnerCampsitesScreen
 import com.example.rl_v1.ui.theme.screens.owner.OwnerJoinLotteryScreen
 import com.example.rl_v1.ui.theme.screens.owner.OwnerLotteryListScreen
 import com.example.rl_v1.ui.theme.screens.owner.OwnerSelectedLotteryScreen
+import com.example.rl_v1.ui.theme.screens.owner.OwnerSentNotificationsScreen
 import com.example.rl_v1.ui.theme.screens.profile.AccessibilityScreen
 import com.example.rl_v1.ui.theme.screens.profile.PersonalInfo
 import com.example.rl_v1.ui.theme.screens.profile.PersonalInformationScreen

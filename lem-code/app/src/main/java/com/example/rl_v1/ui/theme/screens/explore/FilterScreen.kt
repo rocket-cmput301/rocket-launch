@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,6 +49,9 @@ import java.util.Locale
 
 import androidx.compose.material3.SelectableDates
 import androidx.compose.ui.unit.min
+import com.example.rl_v1.ui.theme.components.ClickablePrimaryTextBox
+import com.example.rl_v1.ui.theme.components.LargeButtonPrimary
+import com.example.rl_v1.ui.theme.components.ScreenHeader
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.LocalDate
@@ -78,131 +82,98 @@ public fun MakeFilterScreen(
     val choiceColor = Color(231,238,229)
     val activeFilterBooleans = remember { mutableStateListOf(false, false, false)}
 
-    //may want to turn this into a LazyColumn if more filters are added
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.Start){
-        Text(
-            text = "Filter Campsites",
-            fontSize = 20.sp,
-            color = Color.Black,
-            fontWeight = FontWeight.Bold
-        )
-        MakeFilterSection("Location", "Near my device - $deviceLocation", buttonAction = {
-            activeFilterBooleans[0] = !activeFilterBooleans[0]          //expand to allow the choice of 10, 50 or 100km
-        })
-        if (activeFilterBooleans[0]){                                                       //filter choices appear directly under the filter button when its selected
-            val distanceOptions = listOf<Int>(10, 50, 100)                                  //in km
-            var selected by remember {mutableIntStateOf(0)}
-            Row(modifier = Modifier.fillMaxWidth()){
-                for (distance in distanceOptions){
-                    val isSelected = distanceOptions.indexOf(distance) == selected
-                    Button(
-                        onClick = { selected = distanceOptions.indexOf(distance); selectedDistance = distance},         //button formatting
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isSelected) selectedChoiceColor else choiceColor,
-                            contentColor = if (isSelected) Color.White else selectedChoiceColor),
-                        contentPadding = PaddingValues(horizontal = 6.dp),  //button padding
-                        modifier = Modifier.padding(horizontal = 4.dp)      //padding between buttons
-                    ){Text("$distance km", fontSize = 12.sp)}
+
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(16.dp), modifier = Modifier.fillMaxSize()) {
+        item{ ScreenHeader(text = "Filter Campsites") }
+
+        item {
+            ClickablePrimaryTextBox(value = "Near my device • ${deviceLocation} • $selectedDistance km", label = "Location", onClick = {activeFilterBooleans[0] = !activeFilterBooleans[0]})
+            if (activeFilterBooleans[0]){                                                       //filter choices appear directly under the filter button when its selected
+                val distanceOptions = listOf<Int>(10, 50, 100)                                  //in km
+                var selected by remember {mutableIntStateOf(0)}
+                Row(modifier = Modifier.fillMaxWidth()){
+                    for (distance in distanceOptions){
+                        val isSelected = distanceOptions.indexOf(distance) == selected
+                        Button(
+                            onClick = { selected = distanceOptions.indexOf(distance); selectedDistance = distance},         //button formatting
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isSelected) selectedChoiceColor else choiceColor,
+                                contentColor = if (isSelected) Color.White else selectedChoiceColor),
+                            contentPadding = PaddingValues(horizontal = 6.dp),  //button padding
+                            modifier = Modifier.padding(horizontal = 4.dp)      //padding between buttons
+                        ){Text("$distance km", fontSize = 12.sp)}
+                    }
                 }
             }
         }
 
-        MakeFilterSection("Stay date(s)",
-            subheader = if (daysBooked.toInt() != 1) "${selectedDates.startDate} - ${selectedDates.endDate}\n$daysBooked days" else "${selectedDates.startDate} - ${selectedDates.startDate}\n 1 day",buttonAction = {
-            activeFilterBooleans[1] = !activeFilterBooleans[1]
-        })
-        if (activeFilterBooleans[1]){
-            DateRangePickerModal(
-                minDate = LocalDate.now(),
-                maxDate = LocalDate.now().plusYears(1),
-                onDateRangeSelected = { valid, pair ->
-                    if (valid){
-                        val difference = pair.second!! - pair.first!!
-                        val milsInADay = 86400000
-                        daysBooked = (difference / milsInADay)+1   //millisecond calculation, 86400000 milliseconds in a day
-                        selectedDates = DateAvailability(
-                            startDate = formatter.format(Date(pair.first!!+milsInADay)),
-                            endDate = formatter.format(Date(pair.second!!+milsInADay)))   //added extra day because they're off for some reason
-                    }
-                    else{
-                        selectedDates = DateAvailability(startDate = "Invalid Date Input", endDate = "Invalid Date Input")
-                    }
-                },
-                onDismiss = {activeFilterBooleans[1] = false}
+        item {
+            ClickablePrimaryTextBox(
+                value = if (daysBooked.toInt() != 1) "${selectedDates.startDate} - ${selectedDates.endDate}\n$daysBooked days" else "${selectedDates.startDate} - ${selectedDates.startDate}\n 1 day",
+                label = "Stay Dates",
+                onClick = { activeFilterBooleans[1] = !activeFilterBooleans[1] }
             )
-        }
-
-        MakeFilterSection("Guests", "$numGuests", buttonAction = {
-            activeFilterBooleans[2] = !activeFilterBooleans[2]
-        })
-        if (activeFilterBooleans[2]){
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically){
-                Button(
-                    onClick = {numGuests-=1},
-                    colors = ButtonDefaults.buttonColors(containerColor = choiceColor, contentColor = selectedChoiceColor),
-                    contentPadding = PaddingValues(horizontal = 2.dp)
-                ){Text("-")}
-                Text("$numGuests", modifier = Modifier.padding(horizontal = 8.dp), textAlign = TextAlign.Center)
-                Button(
-                    onClick = {numGuests+=1},
-                    colors = ButtonDefaults.buttonColors(containerColor = choiceColor, contentColor = selectedChoiceColor),
-                    contentPadding = PaddingValues(horizontal = 2.dp)
-                ){Text("+")}
-            }
-        }
-
-        Column(){
-            Text(
-                text = "Campsite Preferences",
-                fontSize = 16.sp,
-                color = Color.Black,
-                fontWeight = FontWeight.Bold
-            )
-            Row(modifier = Modifier.fillMaxWidth()){
-                for (pref in preferences){
-                    Button(
-                        onClick = {
-                            selectedPreferences[preferences.indexOf(pref)] = !selectedPreferences[preferences.indexOf(pref)]
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (selectedPreferences[preferences.indexOf(pref)]) selectedChoiceColor else choiceColor,
-                            contentColor = if (selectedPreferences[preferences.indexOf(pref)]) Color.White else selectedChoiceColor
-                        ),
-                        contentPadding = PaddingValues(horizontal = 2.dp),
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    ){Text(pref, fontSize = 12.sp)}
-                }
-            }
-            //WOW Factor #2 goes here if we select it (Match Score according to User's preferences?)
-        }
-
-        Column(){
-            Button(
-                onClick = {
-                    var chosenPreferences = arrayListOf<String>()
-                    for (pref in preferences){
-                        if (selectedPreferences[preferences.indexOf(pref)]){ chosenPreferences.add(pref)}
-                    }
-                    confirmFilters(selectedDistance, selectedDates, numGuests, chosenPreferences,false)
-                },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = selectedChoiceColor,
-                    contentColor = Color.White
-                )
-            ){ Text("Show Campsites")}      // original says: "Show 12 campsites" for campsites that filter properly, will have to come back to this
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {       //reset button
-                Button(
-                    onClick = {
-                        daysBooked = 0
-                        selectedDistance = 10
-                        selectedDates = DateAvailability()
-                        numGuests = 4
-                        selectedPreferences[0] = false; selectedPreferences[1] = false; selectedPreferences[2] = false
+            if (activeFilterBooleans[1]){
+                DateRangePickerModal(
+                    minDate = LocalDate.now(),
+                    maxDate = LocalDate.now().plusYears(1),
+                    onDateRangeSelected = { valid, pair ->
+                        if (valid){
+                            val difference = pair.second!! - pair.first!!
+                            val milsInADay = 86400000
+                            daysBooked = (difference / milsInADay)+1   //millisecond calculation, 86400000 milliseconds in a day
+                            selectedDates = DateAvailability(
+                                startDate = formatter.format(Date(pair.first!!+milsInADay)),
+                                endDate = formatter.format(Date(pair.second!!+milsInADay)))   //added extra day because they're off for some reason
+                        }
+                        else{
+                            selectedDates = DateAvailability(startDate = "Invalid Date Input", endDate = "Invalid Date Input")
+                        }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = selectedChoiceColor, contentColor = Color.White)
-                ){Text("Reset Filters")}
+                    onDismiss = {activeFilterBooleans[1] = false}
+                )
             }
+        }
+
+        item{
+            ClickablePrimaryTextBox(
+                value = "$numGuests",
+                label = "Number of Guests",
+                onClick = { activeFilterBooleans[2] = !activeFilterBooleans[2] }
+            )
+
+            if (activeFilterBooleans[2]){
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically){
+                    Button(
+                        onClick = {numGuests-=1},
+                        colors = ButtonDefaults.buttonColors(containerColor = choiceColor, contentColor = selectedChoiceColor),
+                        contentPadding = PaddingValues(horizontal = 2.dp)
+                    ){Text("-")}
+                    Text("$numGuests", modifier = Modifier.padding(horizontal = 8.dp), textAlign = TextAlign.Center)
+                    Button(
+                        onClick = {numGuests+=1},
+                        colors = ButtonDefaults.buttonColors(containerColor = choiceColor, contentColor = selectedChoiceColor),
+                        contentPadding = PaddingValues(horizontal = 2.dp)
+                    ){Text("+")}
+                }
+            }
+        }
+
+        item{ LargeButtonPrimary(text = "Show Campsites", onClick = {
+            var chosenPreferences = arrayListOf<String>()
+            for (pref in preferences){
+                if (selectedPreferences[preferences.indexOf(pref)]){ chosenPreferences.add(pref)}
+            }
+            confirmFilters(selectedDistance, selectedDates, numGuests, chosenPreferences,false)
+        }) }
+
+        item{ LargeButtonPrimary(text = "Reset Filters", onClick = {
+            daysBooked = 0
+            selectedDistance = 10
+            selectedDates = DateAvailability()
+            numGuests = 4
+            selectedPreferences[0] = false; selectedPreferences[1] = false; selectedPreferences[2] = false
+        })
         }
     }
 }

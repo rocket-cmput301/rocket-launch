@@ -45,13 +45,15 @@ fun List<Campsite>.filterBy(filter: Filters): List<Campsite>{
 
         val dates = filter.dates
         if (dates != null && dates.startDate.isNotBlank() && dates.endDate.isNotBlank()){
-            val availability = site.availability ?: continue
-            val formatter = DateTimeFormatter.ofPattern("MM/dd/yyyy")
-            val availableStart = LocalDate.parse(site.availability.startDate, formatter)
-            val availableEnd = LocalDate.parse(site.availability.endDate, formatter)
-            val requestedStart = LocalDate.parse(filter.dates.startDate, formatter)
-            val requestedEnd = LocalDate.parse(filter.dates.endDate, formatter)
-            matchingDates = (availableStart <= requestedStart) && (availableEnd >= requestedEnd)
+            val availability = site.availability
+            if (availability != null && availability.startDate.isNotBlank() && availability.endDate.isNotBlank()){  //empty availability check
+                val formatter = DateTimeFormatter.ofPattern("MM/dd/yyyy")
+                val availableStart = LocalDate.parse(site.availability.startDate, formatter)
+                val availableEnd = LocalDate.parse(site.availability.endDate, formatter)
+                val requestedStart = LocalDate.parse(filter.dates.startDate, formatter)
+                val requestedEnd = LocalDate.parse(filter.dates.endDate, formatter)
+                matchingDates = (availableStart <= requestedStart) && (availableEnd >= requestedEnd)
+            }
         }
 
         val numGuests = filter.numGuests
