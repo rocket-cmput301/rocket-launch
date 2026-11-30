@@ -731,10 +731,9 @@ class CampsiteViewModel(
     }
 
     /** Called when User wishes to opt out of a Won Lottery (US 01.07.01). */
-    fun callDeclineOp(campID: String): Unit {
+    fun callDeclineOp(lotteryId: String): Unit {
         viewModelScope.launch {
-            val lotID = lotteryRepo.getLotteryID(campID)
-            lotteryRepo.declineOpportunity(lotID.toString(), userId)
+            lotteryRepo.declineOpportunity(lotteryId, userId)
         }
     }
 
