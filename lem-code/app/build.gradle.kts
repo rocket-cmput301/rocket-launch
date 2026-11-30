@@ -76,9 +76,8 @@ dependencies {
 
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
-
-    implementation("com.google.zxing:core:3.5.3")
-
+    implementation("com.google.zxing:core:3.5.3") // makes QR codes
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0") // scans QR codes with the camera
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

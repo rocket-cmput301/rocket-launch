@@ -76,4 +76,21 @@ class FirestoreMessageRepository(
         }
         awaitClose { listener.remove() }
     }
+
+    override fun observeAllMessages(): Flow<List<Message>> = callbackFlow {
+        // no filter, so the admin sees every message
+        val listener = messages.addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                close(error)
+            } else if (snapshot != null) {
+                val list = snapshot.documents
+                    .mapNotNull { document ->
+                        document.toObject(Message::class.java)?.copy(id = document.id)
+                    }
+                    .sortedByDescending { it.sentAt }
+                trySend(list)
+            }
+        }
+        awaitClose { listener.remove() }
+    }
 }

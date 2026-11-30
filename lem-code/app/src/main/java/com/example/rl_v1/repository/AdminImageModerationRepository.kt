@@ -25,26 +25,40 @@ class AdminImageModerationRepository(
     override suspend fun loadAllImages(): Result<List<ModeratedImageItem>> = runCatching {
         val items = mutableListOf<ModeratedImageItem>()
 
-        // 1. campsite_images: supports both campsite_images/{campsiteId}/{imageName}
-        // and root-level campsite_images/{imageName}.
+        // ImageUploader saves campsite photos in campsite_images/{uploader's Firebase Auth uid}/,
+        // so the folder name isn't a campsite id. Instead, each photo is linked to the campsite
+        // whose imageUrl is that photo's download URL. Old photos an owner replaced match none.
+        val campsiteIdByImageUrl = mutableMapOf<String, String>()
+        val campsiteDocs = firestore.collection("campsites").get().await()
+        for (doc in campsiteDocs.documents) {
+            val imageUrl = doc.getString("imageUrl")
+            if (!imageUrl.isNullOrBlank()) {
+                campsiteIdByImageUrl[imageUrl] = doc.id
+            }
+        }
+
+        // 1. campsite_images: campsite_images/{uploaderUid}/{imageName},
+        // and root-level campsite_images/{imageName} for older uploads.
         val campsiteRoot = storage.reference.child(AdminImageFolder.CAMPSITE_IMAGES.folderName)
         val campsiteListing = campsiteRoot.listAll().await()
 
         campsiteListing.items.forEach { fileRef ->
             items += fileRef.toModeratedItem(
                 folder = AdminImageFolder.CAMPSITE_IMAGES,
-                campsiteId = null,
-                userId = null
+                campsiteIdByImageUrl = campsiteIdByImageUrl,
+                userId = null,
+                uploaderUid = null
             )
         }
-        campsiteListing.prefixes.forEach { campsiteFolderRef ->
-            val campsiteId = campsiteFolderRef.name.takeIf { it.isNotBlank() }
-            val subListing = campsiteFolderRef.listAll().await()
+        campsiteListing.prefixes.forEach { uploaderFolderRef ->
+            val uploaderUid = uploaderFolderRef.name.takeIf { it.isNotBlank() }
+            val subListing = uploaderFolderRef.listAll().await()
             subListing.items.forEach { fileRef ->
                 items += fileRef.toModeratedItem(
                     folder = AdminImageFolder.CAMPSITE_IMAGES,
-                    campsiteId = campsiteId,
-                    userId = null
+                    campsiteIdByImageUrl = campsiteIdByImageUrl,
+                    userId = null,
+                    uploaderUid = uploaderUid
                 )
             }
         }
@@ -56,8 +70,9 @@ class AdminImageModerationRepository(
         profileListing.items.forEach { fileRef ->
             items += fileRef.toModeratedItem(
                 folder = AdminImageFolder.PROFILE_PICTURES,
-                campsiteId = null,
-                userId = null
+                campsiteIdByImageUrl = emptyMap(),
+                userId = null,
+                uploaderUid = null
             )
         }
         profileListing.prefixes.forEach { userFolderRef ->
@@ -66,8 +81,9 @@ class AdminImageModerationRepository(
             subListing.items.forEach { fileRef ->
                 items += fileRef.toModeratedItem(
                     folder = AdminImageFolder.PROFILE_PICTURES,
-                    campsiteId = null,
-                    userId = userId
+                    campsiteIdByImageUrl = emptyMap(),
+                    userId = userId,
+                    uploaderUid = null
                 )
             }
         }
@@ -107,8 +123,8 @@ class AdminImageModerationRepository(
             return
         }
 
-        // Fallback for root-level campsite_images/{imageName} files:
-        // only clear a campsite whose stored imageUrl matches this exact downloadUrl.
+        // Fallback when no campsite was linked when loading: only clear a campsite whose
+        // stored imageUrl matches this exact downloadUrl.
         val matchingDocs = firestore.collection("campsites")
             .whereEqualTo("imageUrl", item.downloadUrl)
             .get()
@@ -143,10 +159,15 @@ class AdminImageModerationRepository(
         }
     }
 
+    /**
+     * Builds the item for this file. [campsiteIdByImageUrl] maps a campsite's imageUrl to its id,
+     * so a campsite photo is linked to the campsite currently using it.
+     */
     private suspend fun StorageReference.toModeratedItem(
         folder: AdminImageFolder,
-        campsiteId: String?,
-        userId: String?
+        campsiteIdByImageUrl: Map<String, String>,
+        userId: String?,
+        uploaderUid: String?
     ): ModeratedImageItem {
         val url = downloadUrl.await().toString()
         return ModeratedImageItem(
@@ -154,8 +175,9 @@ class AdminImageModerationRepository(
             fileName = name,
             folder = folder,
             downloadUrl = url,
-            campsiteId = campsiteId,
-            userId = userId
+            campsiteId = campsiteIdByImageUrl[url],
+            userId = userId,
+            uploaderUid = uploaderUid
         )
     }
 }

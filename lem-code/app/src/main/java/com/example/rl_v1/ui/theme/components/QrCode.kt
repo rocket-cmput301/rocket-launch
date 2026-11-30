@@ -1,5 +1,6 @@
 package com.example.rl_v1.ui.theme.components
 
+import com.example.rl_v1.model.Campsite
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.foundation.Image
@@ -44,4 +45,18 @@ fun CampsiteQrCode(campsiteId: String, modifier: Modifier = Modifier) {
         contentDescription = "QR code for this campsite",
         modifier = modifier.size(220.dp)
     )
+}
+
+/**
+ * The campsite a scanned QR code points to, or null if it isn't one of ours.
+ * Our QR codes hold just the campsite's id (see [CampsiteQrCode]).
+ */
+fun campsiteFromQr(scanned: String, campsites: List<Campsite>): Campsite? {
+    val id = scanned.trim()
+    for (campsite in campsites) {
+        if (campsite.id.isNotEmpty() && campsite.id == id) {
+            return campsite
+        }
+    }
+    return null
 }

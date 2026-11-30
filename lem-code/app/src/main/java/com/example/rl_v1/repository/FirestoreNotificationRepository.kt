@@ -77,6 +77,26 @@ class FirestoreNotificationRepository(
         awaitClose { listener.remove() }
     }
 
+    override fun viewAllNotifications(): Flow<List<Notification>> = callbackFlow {
+        // Same as viewSentNotifications, but with no filter, so the admin sees every notice.
+        val listener = notifications
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                } else if (snapshot != null) {
+                    try {
+                        val list = snapshot.documents
+                            .mapNotNull { it.toObject(Notification::class.java)?.copy(id = it.id) }
+                            .sortedByDescending { it.createdAt }
+                        trySend(list)
+                    } catch (error: Exception) {
+                        close(error)
+                    }
+                }
+            }
+        awaitClose { listener.remove() }
+    }
+
     override suspend fun dismiss(notificationId: String): Result<Unit> = try {
         notifications.document(notificationId).update("dismissed", true).await()
         Result.success(Unit)

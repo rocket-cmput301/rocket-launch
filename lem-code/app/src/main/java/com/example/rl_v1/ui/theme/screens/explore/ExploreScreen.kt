@@ -55,7 +55,8 @@ fun ExploreScreen(
     vm: CampsiteViewModel,
     onSwipeUp: () -> Unit,
     onOpenFilters: () -> Unit,
-    onCampsiteClick: (String) -> Unit
+    onCampsiteClick: (String) -> Unit,
+    onScanQr: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -195,7 +196,7 @@ fun ExploreScreen(
             Box(Modifier.fillMaxWidth()) {
                 SmallButtonPrimary(
                     "Scan QR",
-                    onClick = { },
+                    onClick = onScanQr,
                     modifier = Modifier.align(Alignment.CenterEnd)
                 )
             }

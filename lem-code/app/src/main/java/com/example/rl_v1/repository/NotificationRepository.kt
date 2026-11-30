@@ -15,6 +15,9 @@ interface NotificationRepository {
     /** Every notice [senderId] has sent, dismissed ones included, newest first, updated live (US 02.10.02). */
     fun viewSentNotifications(senderId: String): Flow<List<Notification>>
 
+    /** Every notice anyone has sent, dismissed ones included, newest first, updated live (admin log). */
+    fun viewAllNotifications(): Flow<List<Notification>>
+
     /** Hides a notice from its recipient's Inbox. The notice itself is kept. */
     suspend fun dismiss(notificationId: String): Result<Unit>
 }

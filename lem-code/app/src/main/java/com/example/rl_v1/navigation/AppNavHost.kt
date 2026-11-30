@@ -4,7 +4,13 @@ import android.net.Uri
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import com.example.rl_v1.ui.theme.components.campsiteFromQr
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +37,10 @@ import com.example.rl_v1.ui.theme.screens.CampsiteRegistrationScreen
 import com.example.rl_v1.ui.theme.screens.LotteryRegistrationScreen
 import com.example.rl_v1.ui.theme.screens.activity.ActivityScreen
 import com.example.rl_v1.ui.theme.screens.admin.AdminCampsitesScreen
+import com.example.rl_v1.ui.theme.screens.admin.AdminNotificationLogsScreen
+import com.example.rl_v1.ui.theme.screens.admin.AdminMessageLogsScreen
+import com.example.rl_v1.ui.theme.screens.admin.AdminRatingsScreen
+import com.example.rl_v1.ui.theme.screens.explore.ReviewsScreen
 import com.example.rl_v1.ui.theme.screens.admin.AdminImagesScreen
 import com.example.rl_v1.ui.theme.screens.admin.AdminProfilesScreen
 import com.example.rl_v1.ui.theme.screens.admin.AdminScreen
@@ -109,6 +119,22 @@ fun AppNavHost(
         /* EXPLORE */
 
         composable(BottomTab.Explore.name) {
+            val context = LocalContext.current
+            val all by vm.allCampsites.collectAsStateWithLifecycle()
+
+            // Opens the camera scanner; when it reads a code, open that campsite's details
+            val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+                val scanned = result.contents       // null if the scan was cancelled
+                if (scanned != null) {
+                    val campsite = campsiteFromQr(scanned, all)
+                    if (campsite != null) {
+                        navController.navigate("${Routes.CAMPSITE_DETAILS}/${campsite.id}")
+                    } else {
+                        Toast.makeText(context, "That QR code isn't a campsite in this app.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+
             ExploreScreen(
                 vm = vm,
                 onSwipeUp = {
@@ -121,6 +147,13 @@ fun AppNavHost(
                     navController.navigate(
                         "${Routes.CAMPSITE_DETAILS}/${Uri.encode(id)}"
                     )
+                },
+                onScanQr = {                                                        //scan a campsite's QR code
+                    val options = ScanOptions()
+                    options.setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                    options.setPrompt("Point the camera at a campsite's QR code")
+                    options.setBeepEnabled(false)
+                    scanner.launch(options)
                 }
             )
         }
@@ -166,6 +199,7 @@ fun AppNavHost(
             val all by vm.allCampsites.collectAsStateWithLifecycle()
             val message by vm.message.collectAsStateWithLifecycle()
             val campsite = all.firstOrNull { it.id == id }
+            val myReservations by vm.entrantReservations.collectAsStateWithLifecycle()
             val correspondingLotteries = campsite?.id?.let { id ->      //pass all the lotteries this campsite may be associated with
                 vm.callFindAssociatedLotteries(campsiteID = id)
             }
@@ -186,6 +220,12 @@ fun AppNavHost(
                     message = message,
                     campsite = campsite,
                     onBack = { navController.popBackStack() },
+                    canRate = vm.canRateCampsite(campsite.id, myReservations),          //rate a campsite
+                    onRate = { stars -> vm.rateCampsite(campsite.id, stars) },
+                    onPostReview = { stars, review ->                                    //post a review
+                        vm.postReview(campsite.id, stars, review)
+                    },
+                    onReviewsClick = { navController.navigate("${Routes.REVIEWS}/${campsite.id}") },
                     onJoin = { lotId ->
                         vm.callJoinLottery(lotId){
                             navController.navigate(BottomTab.Activity.name) {
@@ -197,6 +237,15 @@ fun AppNavHost(
                     }
                 )
             }
+        }
+
+        composable("${Routes.REVIEWS}/{id}", arguments = idArgument) { entry ->          //campsite reviews
+            val id = entry.arguments?.getString("id") ?: ""
+            ReviewsScreen(
+                vm = vm,
+                campsiteId = id,
+                onBack = { navController.popBackStack() }
+            )
         }
 
         /* RESERVATIONS */
@@ -664,13 +713,47 @@ fun AppNavHost(
             }
         }
 
-        composable(Routes.ADMIN_RATINGS) {
+        composable(Routes.ADMIN_RATINGS) {                                              //remove ratings (admin)
+            LaunchedEffect(isAdmin, userUiState.isLoading) {
+                if (!userUiState.isLoading && !isAdmin) {
+                    navController.navigate(BottomTab.Explore.name) {
+                        popUpTo(BottomTab.Explore.name) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
+            }
+
+            if (isAdmin) {
+                AdminRatingsScreen(
+                    vm = vm,
+                    onBack = { navController.popBackStack() }
+                )
+            }
         }
 
-        composable(Routes.ADMIN_NOTIFICATION_LOGS) {
+        composable(Routes.ADMIN_NOTIFICATION_LOGS) {                                    //notification logs (admin)
+            AdminNotificationLogsScreen(
+                vm = vm,
+                onBack = { navController.popBackStack() }
+            )
         }
 
-        composable(Routes.ADMIN_MESSAGE_LOGS) {
+        composable(Routes.ADMIN_MESSAGE_LOGS) {                                         //message logs (admin)
+            LaunchedEffect(isAdmin, userUiState.isLoading) {
+                if (!userUiState.isLoading && !isAdmin) {
+                    navController.navigate(BottomTab.Explore.name) {
+                        popUpTo(BottomTab.Explore.name) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
+            }
+
+            if (isAdmin) {
+                AdminMessageLogsScreen(
+                    vm = vm,
+                    onBack = { navController.popBackStack() }
+                )
+            }
         }
 
         /* OTHER TABS */
@@ -716,7 +799,8 @@ fun AppNavHost(
                     navController.navigate(
                         "${Routes.CONVERSATION}/${Uri.encode(id)}"
                     )
-                }
+                },
+                notificationsEnabled = currentProfile?.notificationsEnabled ?: true           //opt out of notifications
             )
         }
 

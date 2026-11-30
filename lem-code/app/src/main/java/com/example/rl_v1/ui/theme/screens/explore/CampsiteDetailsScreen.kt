@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.rl_v1.model.Campsite
+import com.example.rl_v1.ui.theme.components.AppInputTextField
 import com.example.rl_v1.model.Lottery
 import com.example.rl_v1.ui.theme.components.CampsiteImage
 import com.example.rl_v1.ui.theme.components.LargeButtonPrimary
@@ -91,7 +92,10 @@ fun CampsiteDetailsScreen(
     modifier: Modifier = Modifier,
     onMapClick: (() -> Unit)? = null,
     onRulesClick: (() -> Unit)? = null,
-    onReviewsClick: () -> Unit = {}
+    onReviewsClick: () -> Unit = {},
+    canRate: Boolean = false,
+    onRate: (Int) -> Unit = {},
+    onPostReview: (Int, String) -> Unit = { _, _ -> }
 ) {
     // The system back gesture returns to the list instead of closing the app.
     BackHandler(onBack = onBack)
@@ -283,6 +287,12 @@ fun CampsiteDetailsScreen(
             }
         }
 
+        // Only people who have stayed here can rate it
+        if (canRate) {
+            Spacer(Modifier.height(20.dp))
+            RateCampsite(onRate = onRate, onPostReview = onPostReview, message = message)
+        }
+
         Spacer(Modifier.height(20.dp))
 
         var showLotteryOptions by remember { mutableStateOf(false) }
@@ -341,6 +351,63 @@ fun CampsiteDetailsScreen(
                 )
             )
         )
+    }
+}
+
+/**
+ * "Rate this campsite" and 5 stars; tapping a star fills it and the ones before it, and saves the rating.
+ * Below them, a box to write a review and a "Post review" button that saves the stars and the review.
+ */
+@Composable
+private fun RateCampsite(onRate: (Int) -> Unit, onPostReview: (Int, String) -> Unit, message: String?) {
+    var picked by rememberSaveable { mutableStateOf(0) }
+    var review by rememberSaveable { mutableStateOf("") }
+
+    Text(
+        text = "Rate this campsite",
+        fontSize = 18.sp,
+        fontWeight = FontWeight.Bold,
+        color = Forest
+    )
+    Row {
+        for (star in 1..5) {
+            var symbol = "☆"
+            if (star <= picked) {
+                symbol = "★"
+            }
+            Text(
+                text = symbol,
+                fontSize = 36.sp,
+                color = DarkGreen,
+                modifier = Modifier
+                    .padding(end = 8.dp)
+                    .clickable {
+                        picked = star
+                        onRate(star)
+                    }
+            )
+        }
+    }
+    if (picked > 0) {
+        MetaText("You gave it $picked out of 5 stars")
+    }
+
+    Spacer(Modifier.height(12.dp))
+    AppInputTextField(
+        value = review,
+        onValueChange = { review = it },
+        label = "Review",
+        placeholder = "What was your stay like?",
+        singleLine = false
+    )
+    Spacer(Modifier.height(8.dp))
+    LargeButtonPrimary(
+        text = "Post review",
+        onClick = { onPostReview(picked, review) }
+    )
+    if (message != null) {
+        Spacer(Modifier.height(8.dp))
+        MetaText(message)
     }
 }
 

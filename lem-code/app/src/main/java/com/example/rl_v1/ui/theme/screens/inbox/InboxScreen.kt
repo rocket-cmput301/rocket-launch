@@ -22,6 +22,7 @@ import com.example.rl_v1.ui.theme.components.Header1
 import com.example.rl_v1.ui.theme.components.PrimaryClickableText
 import com.example.rl_v1.ui.theme.components.PrimaryTextBox
 import java.time.LocalDate
+import com.example.rl_v1.model.Notification
 import com.example.rl_v1.ui.theme.components.ScreenHeader
 import com.example.rl_v1.ui.theme.theme.DarkGreen
 import com.example.rl_v1.ui.theme.viewmodel.CampsiteViewModel
@@ -29,10 +30,16 @@ import com.example.rl_v1.ui.theme.viewmodel.CampsiteViewModel
 /**
  * Inbox tab: the entrant's saved lottery and reservation notices, newest first, each with a Dismiss link.
  * Upcoming stays can also be tapped to message the campsite owner (US 02.06.01).
+ * If the user turned notifications off in Accessibility Settings, notices are hidden (they're still saved).
  */
 @Composable
-fun InboxScreen(vm: CampsiteViewModel, onMessage: (reservationId: String) -> Unit) {
-    val notices by vm.notifications.collectAsStateWithLifecycle()
+fun InboxScreen(
+    vm: CampsiteViewModel,
+    onMessage: (reservationId: String) -> Unit,
+    notificationsEnabled: Boolean = true
+) {
+    val saved by vm.notifications.collectAsStateWithLifecycle()
+    val notices = noticesToShow(saved, notificationsEnabled)
     val reservations by vm.entrantReservations.collectAsStateWithLifecycle()
     val campsites by vm.allCampsites.collectAsStateWithLifecycle()
 
@@ -46,7 +53,9 @@ fun InboxScreen(vm: CampsiteViewModel, onMessage: (reservationId: String) -> Uni
         modifier = Modifier.fillMaxSize().background(Color.White).padding(top = 16.dp)
     ) {
         item { ScreenHeader("Inbox") }
-        if (notices.isEmpty()) {
+        if (!notificationsEnabled) {
+            item { Text("Notifications are off. Turn them on in Profile → Accessibility Settings.") }
+        } else if (notices.isEmpty()) {
             item { Text("No notifications yet. Lottery results and reservation confirmations show up here.") }
         }
         items(notices, key = { it.id }) { notice ->
@@ -68,4 +77,12 @@ fun InboxScreen(vm: CampsiteViewModel, onMessage: (reservationId: String) -> Uni
             )
         }
     }
+}
+
+/** The notices to show in the Inbox: all of them, or none if the user turned notifications off. */
+fun noticesToShow(notices: List<Notification>, notificationsEnabled: Boolean): List<Notification> {
+    if (!notificationsEnabled) {
+        return emptyList()
+    }
+    return notices
 }
