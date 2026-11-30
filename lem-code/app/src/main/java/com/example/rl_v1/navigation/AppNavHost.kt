@@ -213,8 +213,8 @@ fun AppNavHost(
                 onJoinLottery = { navController.navigate(Routes.LOTTERY_JOIN) },
                 onMessage = { id -> navController.navigate("${Routes.CONVERSATION}/$id") },
                 onViewSent = { navController.navigate(Routes.SENT_NOTIFICATIONS) },
-                //onViewWaitlist = { lotId -> navController.navigate("${Routes.LOTTERY_WAITLIST}/$lotId") },
-                //onUpdate = { lotId -> navController.navigate("${Routes.LOTTERY_UPDATE}/$lotId")},
+                onViewWaitlist = { lotId -> navController.navigate("${Routes.LOTTERY_WAITLIST}/$lotId") },
+                onUpdate = { lotId -> navController.navigate("${Routes.LOTTERY_UPDATE}/$lotId")},
                 onViewDetails = {lotId -> navController.navigate("${Routes.LOTTERY_DETAILS}/$lotId") }
             )
         }
