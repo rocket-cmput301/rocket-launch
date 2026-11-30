@@ -210,6 +210,7 @@ fun AppNavHost(
                 onCreateLottery = { navController.navigate(Routes.LOTTERY_REGISTER)},
                 onJoinLottery = { navController.navigate(Routes.LOTTERY_JOIN) },
                 onMessage = { id -> navController.navigate("${Routes.CONVERSATION}/$id") },
+                onViewSent = { navController.navigate(Routes.SENT_NOTIFICATIONS) },
                 //onViewWaitlist = { lotId -> navController.navigate("${Routes.LOTTERY_WAITLIST}/$lotId") },
                 //onUpdate = { lotId -> navController.navigate("${Routes.LOTTERY_UPDATE}/$lotId")},
                 onViewDetails = {lotId -> navController.navigate("${Routes.LOTTERY_DETAILS}/$lotId") }
@@ -251,9 +252,7 @@ fun AppNavHost(
                     vm = vm,
                     lottery = lottery,
                     onBack = { navController.popBackStack() },
-                    onSend = {
-                        //TODO: send announcement (US 02.10.01)
-                    }
+                    onSend = { navController.navigate("${Routes.LOTTERY_ANNOUNCE}/${lottery.id}") }
                 )
             }
         }
@@ -270,10 +269,28 @@ fun AppNavHost(
                     onBack = { navController.popBackStack() },
                     onUpdate = { lotId -> navController.navigate("${Routes.LOTTERY_UPDATE}/$lotId")},
                     onViewWaitlist = {lotId -> navController.navigate("${Routes.LOTTERY_WAITLIST}/$lotId")},
-                    onSend = {
-                        //TODO: send announcement (US 02.10.01)
-                    },
+                    onSend = { navController.navigate("${Routes.LOTTERY_ANNOUNCE}/${lotteryFound.id}") },
+                    onViewSent = { navController.navigate(Routes.SENT_NOTIFICATIONS) },
                     onMessage = { id -> navController.navigate("${Routes.CONVERSATION}/$id") }
+                )
+            }
+        }
+
+        composable(Routes.SENT_NOTIFICATIONS) {                                         //sent notifications (US 02.10.02)
+            OwnerSentNotificationsScreen(
+                vm = vm,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable("${Routes.LOTTERY_ANNOUNCE}/{id}", arguments = idArgument) { entry ->     //waitlist announcement (US 02.10.01)
+            val id = entry.arguments?.getString("id")
+            val mine by vm.ownerOwnedLotteries.collectAsStateWithLifecycle()
+            val lotteryFound = mine.firstOrNull { it.id == id }
+            if (lotteryFound != null) {
+                OwnerAnnouncementScreen(
+                    vm = vm,
+                    lottery = lotteryFound,
+                    onBack = { navController.popBackStack() }
                 )
             }
         }

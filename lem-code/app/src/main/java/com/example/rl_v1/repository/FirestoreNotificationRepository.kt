@@ -56,6 +56,27 @@ class FirestoreNotificationRepository(
         awaitClose { listener.remove() }
     }
 
+    override fun viewSentNotifications(senderId: String): Flow<List<Notification>> = callbackFlow {
+        // Same as viewNotifications, but looks up by sender, and keeps dismissed notices
+        // because this is the sender's own log of what they sent.
+        val listener = notifications.whereEqualTo("sentBy", senderId)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                } else if (snapshot != null) {
+                    try {
+                        val list = snapshot.documents
+                            .mapNotNull { it.toObject(Notification::class.java)?.copy(id = it.id) }
+                            .sortedByDescending { it.createdAt }
+                        trySend(list)
+                    } catch (error: Exception) {
+                        close(error)
+                    }
+                }
+            }
+        awaitClose { listener.remove() }
+    }
+
     override suspend fun dismiss(notificationId: String): Result<Unit> = try {
         notifications.document(notificationId).update("dismissed", true).await()
         Result.success(Unit)

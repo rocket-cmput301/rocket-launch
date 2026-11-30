@@ -293,9 +293,12 @@ class FirestoreLotteryRepository(
      * Returns the number of winners.
      */
     override suspend fun selectWinners(lotteryId: String): Int {
-        val ownerId = requireNotNull(FirebaseAuth.getInstance().currentUser?.uid) { "Sign in before drawing a lottery" }
+        requireNotNull(FirebaseAuth.getInstance().currentUser?.uid) { "Sign in before drawing a lottery" }
         val chosenLottery = lotteries.document(lotteryId).get().await().toObject(Lottery::class.java)
             ?: error("Lottery $lotteryId not found")
+        // The notices come from the lottery's owner, even when another user's phone runs the
+        // automatic draw (US 02.05.01), so they show in the owner's sent notifications (US 02.10.02)
+        val ownerId = chosenLottery.ownerId
         val campsiteNames = chosenLottery.campsiteIds
             .mapNotNull { firestore.collection("campsites").document(it).get().await().getString("name") }
             .joinToString()
