@@ -3,7 +3,13 @@ package com.example.rl_v1.navigation
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import com.example.rl_v1.ui.theme.components.campsiteFromQr
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -106,10 +112,33 @@ fun AppNavHost(
         /* EXPLORE
         -----------------------------------------------------------------------------------*/
         composable(BottomTab.Explore.name) {
+            val context = LocalContext.current
+            val all by vm.allCampsites.collectAsStateWithLifecycle()
+
+            // Opens the camera scanner; when it reads a code, open that campsite's details
+            val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+                val scanned = result.contents       // null if the scan was cancelled
+                if (scanned != null) {
+                    val campsite = campsiteFromQr(scanned, all)
+                    if (campsite != null) {
+                        navController.navigate("${Routes.CAMPSITE_DETAILS}/${campsite.id}")
+                    } else {
+                        Toast.makeText(context, "That QR code isn't a campsite in this app.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+
             ExploreScreen(
                 vm = vm,
                 onSwipeUp = { navController.navigate(Routes.CAMPSITE_SELECT) },
-                onOpenFilters = { navController.navigate(Routes.FILTERS) }
+                onOpenFilters = { navController.navigate(Routes.FILTERS) },
+                onScanQr = {                                                        //scan a campsite's QR code
+                    val options = ScanOptions()
+                    options.setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                    options.setPrompt("Point the camera at a campsite's QR code")
+                    options.setBeepEnabled(false)
+                    scanner.launch(options)
+                }
             )
         }
         composable(Routes.FILTERS) {
