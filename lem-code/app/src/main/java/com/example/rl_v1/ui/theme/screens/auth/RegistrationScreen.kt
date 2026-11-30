@@ -1,22 +1,22 @@
 package com.example.rl_v1.ui.theme.screens.auth
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,21 +27,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.rl_v1.model.SharedPrefsDeviceIdProvider
 import com.example.rl_v1.model.UserProfile
 import com.example.rl_v1.model.UserRole
 import com.example.rl_v1.model.UserStatus
 import com.example.rl_v1.repository.FirestoreUserRepository
+import com.example.rl_v1.ui.theme.components.AppInputTextField
+import com.example.rl_v1.ui.theme.components.FieldError
+import com.example.rl_v1.ui.theme.components.LargeButtonPrimary
+import com.example.rl_v1.ui.theme.theme.Cream
+import com.example.rl_v1.ui.theme.theme.Forest
+import com.example.rl_v1.ui.theme.theme.GreyGreen
+import com.example.rl_v1.ui.theme.theme.Rlv1Theme
 import com.example.rl_v1.ui.theme.viewmodel.ensureFirebaseSession
 import kotlinx.coroutines.launch
-
-/*
-- Registration screen for first-time users displaying the generated device user ID,
-- collecting contact information (name, email, phone), and allowing role selection
-- (locked ENTRANT + optional OWNER; ADMIN excluded). Writes to Firestore only on submit.
- */
 
 /**
  * Displays initial registration inputs and persists a new [UserProfile] in Firestore
@@ -63,32 +67,22 @@ fun RegistrationScreen(
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
-    var isOwnerSelected by remember { mutableStateOf(false) }
+    var submitted by remember { mutableStateOf(false) }
 
     var isSubmitting by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
+    val nameError = if (submitted) AuthValidation.nameError(name) else null
+    val emailError = if (submitted) AuthValidation.emailError(email) else null
+
     fun submitRegistration() {
+        submitted = true
         val trimmedName = name.trim()
         val trimmedEmail = email.trim()
         val trimmedPhone = phone.trim()
 
-        val nameValidationError = AuthValidation.nameError(name)
-        if (nameValidationError != null) {
-            errorMessage = nameValidationError
+        if (AuthValidation.nameError(name) != null || AuthValidation.emailError(trimmedEmail) != null) {
             return
-        }
-        val emailValidationError = AuthValidation.emailError(trimmedEmail)
-        if (emailValidationError != null) {
-            errorMessage = emailValidationError
-            return
-        }
-
-        val selectedRoles = buildList {
-            add(UserRole.ENTRANT)
-            if (isOwnerSelected) {
-                add(UserRole.OWNER)
-            }
         }
 
         val newProfile = UserProfile(
@@ -96,7 +90,7 @@ fun RegistrationScreen(
             name = trimmedName,
             email = trimmedEmail,
             phone = trimmedPhone,
-            role = selectedRoles,
+            role = listOf(UserRole.ENTRANT),
             notificationsEnabled = true,
             status = UserStatus.ACTIVE
         )
@@ -123,112 +117,88 @@ fun RegistrationScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)
+            .systemBarsPadding()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        Spacer(Modifier.height(24.dp))
+
         Text(
-            text = "Complete Registration",
-            style = MaterialTheme.typography.headlineMedium
+            text = "Complete registration",
+            style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold,
+            color = Forest
         )
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(12.dp)) {
+        Text(
+            text = "Finish setting up your profile to browse campsites and join lotteries.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = GreyGreen
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Cream),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
                     text = "Generated User ID",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = GreyGreen
                 )
                 Text(
                     text = generatedUserId,
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Forest
                 )
             }
         }
 
-        OutlinedTextField(
-            value = name,
-            onValueChange = {
-                name = it
-                errorMessage = null
-            },
-            label = { Text("Full Name") },
-            singleLine = true,
-            enabled = !isSubmitting,
-            modifier = Modifier.fillMaxWidth()
-        )
+        Column {
+            AppInputTextField(
+                value = name,
+                onValueChange = {
+                    name = it
+                    errorMessage = null
+                },
+                label = "Name",
+                placeholder = "Your full name",
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
+            )
+            FieldError(nameError)
+        }
 
-        OutlinedTextField(
-            value = email,
-            onValueChange = {
-                email = it
-                errorMessage = null
-            },
-            label = { Text("Email Address") },
-            singleLine = true,
-            enabled = !isSubmitting,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-            modifier = Modifier.fillMaxWidth()
-        )
+        Column {
+            AppInputTextField(
+                value = email,
+                onValueChange = {
+                    email = it
+                    errorMessage = null
+                },
+                label = "Email",
+                placeholder = "you@example.com",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+            )
+            FieldError(emailError)
+        }
 
-        OutlinedTextField(
+        AppInputTextField(
             value = phone,
             onValueChange = {
                 phone = it
                 errorMessage = null
             },
-            label = { Text("Phone Number (Optional)") },
-            singleLine = true,
-            enabled = !isSubmitting,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-            modifier = Modifier.fillMaxWidth()
+            label = "Phone (Optional)",
+            placeholder = "Your phone number",
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
         )
-
-        Text(
-            text = "Select Your Roles",
-            style = MaterialTheme.typography.titleSmall
-        )
-
-        // Entrant role is required and locked on
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Checkbox(
-                checked = true,
-                onCheckedChange = null,
-                enabled = false
-            )
-            Column(modifier = Modifier.padding(start = 8.dp)) {
-                Text("Entrant (Required)", style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    "Browse campsites and join reservation lotteries.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        // Campsite Owner role is optional and toggleable
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(enabled = !isSubmitting) { isOwnerSelected = !isOwnerSelected }
-        ) {
-            Checkbox(
-                checked = isOwnerSelected,
-                onCheckedChange = { isOwnerSelected = it },
-                enabled = !isSubmitting
-            )
-            Column(modifier = Modifier.padding(start = 8.dp)) {
-                Text("Campsite Owner", style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    "Publish and manage your own campsites.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
 
         if (errorMessage != null) {
             Text(
@@ -238,21 +208,29 @@ fun RegistrationScreen(
             )
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
-        Button(
-            onClick = { submitRegistration() },
-            enabled = !isSubmitting,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            if (isSubmitting) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp
-                )
-            } else {
-                Text("Complete Registration")
-            }
+        if (isSubmitting) {
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .size(28.dp)
+                    .align(Alignment.CenterHorizontally),
+                strokeWidth = 2.5.dp,
+                color = Forest
+            )
+        } else {
+            LargeButtonPrimary(
+                text = "Complete registration",
+                onClick = { submitRegistration() }
+            )
         }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFFFFFFF)
+@Composable
+private fun RegistrationScreenPreview() {
+    Rlv1Theme(dynamicColor = false) {
+        RegistrationScreen(onRegistrationComplete = {})
     }
 }
