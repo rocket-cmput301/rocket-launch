@@ -744,11 +744,6 @@ fun AppNavHost(
                 onManageCampsites = {
                     navController.navigate(Routes.OWNER_CAMPSITES)
                 },
-                onViewReservations = {
-                    navController.navigate(
-                        "${BottomTab.Activity.name}?reservations=true"
-                    )
-                },
                 onRegisterLottery = {
                     navController.navigate(Routes.LOTTERY_REGISTER)
                 },
