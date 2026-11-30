@@ -335,7 +335,7 @@ class CampsiteViewModel(
     }
 
     /** rejects a reservation on one of the current user's campsites. */
-    fun reject(reservation: Reservation) {
+    fun reject(reservation: Reservation): Unit {
         _message.value = "Rejecting..."
         viewModelScope.launch {
             val result = reservationRepo.reject(reservation.id, userId)
@@ -370,7 +370,7 @@ class CampsiteViewModel(
         cancelError(reservation, userId, LocalDate.now().toString()) == null
 
     /** cancels one of the current user's reservations. */
-    fun cancel(reservation: Reservation) {
+    fun cancel(reservation: Reservation): Unit {
         _message.value = "Cancelling..."
         viewModelScope.launch {
             val result = reservationRepo.cancel(reservation.id, userId)
@@ -384,7 +384,7 @@ class CampsiteViewModel(
     }
 
     /** Saves a notice for [recipient] from the current user. A failed notice never undoes the action it's about. */
-    private fun notify(recipient: String, type: String, message: String) {
+    private fun notify(recipient: String, type: String, message: String): Unit {
         viewModelScope.launch { notificationRepo.send(recipient, userId, type, message) }
     }
 
@@ -436,7 +436,7 @@ class CampsiteViewModel(
         .asState(emptyList())
 
     /** Hides a notice from the Inbox. It stays saved in Firestore as part of the notification log. */
-    fun dismiss(notificationId: String) {
+    fun dismiss(notificationId: String): Unit {
         viewModelScope.launch {
             notificationRepo.dismiss(notificationId).onFailure {
                 _message.value = "Could not dismiss: ${it.message}"
@@ -445,7 +445,7 @@ class CampsiteViewModel(
     }
 
     /** clears the screens feedback message  */
-    fun clearMessage() {
+    fun clearMessage(): Unit {
         _message.value = null
     }
 
@@ -496,12 +496,11 @@ class CampsiteViewModel(
     }
 
     //-------------- LOTTERY CALL FUNCTIONS; functions that bridge the FirestoreLotteryRepository and a separate Composable file --------------
-    fun callJoinLottery(campID: String){
+    fun callJoinLottery(campID: String): Unit{
         viewModelScope.launch {
             val lotID = lotteryRepo.getLotteryID(campID)          //find the lottery in 'lotteries' collection in Firestore based on campsite ID
             lotteryRepo.joinWaitlist(lotteryId = lotID.toString(), entrantId = userId)
         }
-        println("my user id: ${userId}")
     }
 
     fun callLeaveLottery(campID: String): Unit{
@@ -570,7 +569,7 @@ class CampsiteViewModel(
         bookingPeriod: DateAvailability,
         maxWinners: Int,
         capacity: Int?,
-    ){
+    ): Unit{
         viewModelScope.launch {
             try{
                 lotteryRepo.publishLottery(
@@ -600,7 +599,7 @@ class CampsiteViewModel(
         newBookingPeriod: DateAvailability,
         newMaxWinners: Int,
         newCapacity: Int?
-    ){
+    ): Unit{
         viewModelScope.launch {
             try{
                 lotteryRepo.updateLottery(

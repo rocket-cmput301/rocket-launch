@@ -13,6 +13,7 @@ class FilterScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    /* -- omitted test; no longer using preferences
     @Test fun pickAPreference() {
         var preferences = ArrayList<String>()
         composeRule.setContent {
@@ -24,5 +25,5 @@ class FilterScreenTest {
 
         assertEquals(1, preferences.size)
         assertEquals("Forest", preferences[0])
-    }
+    }*/
 }

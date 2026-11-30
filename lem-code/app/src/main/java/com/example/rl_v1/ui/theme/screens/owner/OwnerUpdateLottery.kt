@@ -57,7 +57,6 @@ fun OwnerLotteryUpdateScreen(
     vm: CampsiteViewModel,
     targetLottery: Lottery,
     onBack: () -> Unit,
-    onDone: () -> Unit,
 ){
     BackHandler(onBack = onBack)
 
