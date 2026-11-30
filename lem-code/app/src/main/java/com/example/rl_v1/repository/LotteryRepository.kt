@@ -16,7 +16,7 @@ interface LotteryRepository {
     suspend fun publishLottery(lottery: Lottery): Lottery
 
     /** Updates an already existing Lottery per an Owner's request */
-    suspend fun updateLottery(lottery: Lottery)
+    suspend fun updateLottery(lottery: Lottery): Unit
 
     /** Creates a WaitlistEntry instance corresponding to a Lottery */
     suspend fun joinWaitlist(lotteryId: String, entrantId: String): Unit
@@ -81,7 +81,7 @@ interface LotteryRepository {
      *
      *  @returns nothing
      */
-    suspend fun declineOpportunity(lotteryID: String, entrantID: String)
+    suspend fun declineOpportunity(lotteryID: String, entrantID: String): Unit
 
     /** DEV TEST FUNCTION: used to reset all Waitlist Entries; won't exist in the actual implementation */
     suspend fun resetEntries(userID: String)

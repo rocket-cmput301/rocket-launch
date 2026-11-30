@@ -31,12 +31,12 @@ import com.example.rl_v1.ui.theme.screens.explore.CampsiteDetailsScreen
 import com.example.rl_v1.ui.theme.screens.explore.CampsiteSelectScreen
 import com.example.rl_v1.ui.theme.screens.explore.ExploreScreen
 import com.example.rl_v1.ui.theme.screens.explore.MakeFilterScreen
-import com.example.rl_v1.ui.theme.screens.inbox.InboxScreen
 import com.example.rl_v1.ui.theme.screens.inbox.ConversationScreen
+import com.example.rl_v1.ui.theme.screens.inbox.InboxScreen
 import com.example.rl_v1.ui.theme.screens.owner.OwnerLotteryUpdateScreen
 import com.example.rl_v1.ui.theme.screens.owner.OwnerCampsitesScreen
-import com.example.rl_v1.ui.theme.screens.owner.OwnerLotteryListScreen
 import com.example.rl_v1.ui.theme.screens.owner.OwnerJoinLotteryScreen
+import com.example.rl_v1.ui.theme.screens.owner.OwnerLotteryListScreen
 import com.example.rl_v1.ui.theme.screens.owner.OwnerSelectedLotteryScreen
 import com.example.rl_v1.ui.theme.screens.profile.AccessibilityScreen
 import com.example.rl_v1.ui.theme.screens.profile.PersonalInfo
@@ -210,8 +210,8 @@ fun AppNavHost(
                 onCreateLottery = { navController.navigate(Routes.LOTTERY_REGISTER)},
                 onJoinLottery = { navController.navigate(Routes.LOTTERY_JOIN) },
                 onMessage = { id -> navController.navigate("${Routes.CONVERSATION}/$id") },
-                onViewWaitlist = { lotId -> navController.navigate("${Routes.LOTTERY_WAITLIST}/$lotId") },
-                onUpdate = { lotId -> navController.navigate("${Routes.LOTTERY_UPDATE}/$lotId")},
+                //onViewWaitlist = { lotId -> navController.navigate("${Routes.LOTTERY_WAITLIST}/$lotId") },
+                //onUpdate = { lotId -> navController.navigate("${Routes.LOTTERY_UPDATE}/$lotId")},
                 onViewDetails = {lotId -> navController.navigate("${Routes.LOTTERY_DETAILS}/$lotId") }
             )
         }
@@ -288,7 +288,7 @@ fun AppNavHost(
                     vm = vm,
                     targetLottery = lotteryFound,
                     onBack = { navController.popBackStack() },
-                    onDone = { navController.popBackStack() },  //double check
+                    //onDone = { navController.popBackStack() },  //double check
                 )
             }
 

@@ -51,8 +51,8 @@ fun OwnerCampsitesScreen(
     onCreateLottery: () -> Unit,                //create lottery
     onJoinLottery: () -> Unit,                  //add campsites to another owner's lottery (US 02.04.02)
     onMessage: (reservationId: String) -> Unit, //message the entrant on a reservation (US 02.06.01)
-    onViewWaitlist: (lotteryId: String) -> Unit,//view top lottery waitlist;
-    onUpdate: (lotteryId: String) -> Unit,      //update top lottery;
+    //onViewWaitlist: (lotteryId: String) -> Unit,//view top lottery waitlist;
+    //onUpdate: (lotteryId: String) -> Unit,      //update top lottery;
     onViewDetails: (lotteryId: String) -> Unit  //view selected lottery details (not necessarily top lottery)
 ) {
     BackHandler(onBack = onBack)
