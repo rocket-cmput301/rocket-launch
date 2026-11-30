@@ -2,21 +2,19 @@ package com.example.rl_v1.ui.theme.screens.auth
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,22 +23,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.rl_v1.model.SharedPrefsDeviceIdProvider
 import com.example.rl_v1.model.UserStatus
 import com.example.rl_v1.repository.FirestoreUserRepository
+import com.example.rl_v1.ui.theme.components.LargeButtonPrimary
+import com.example.rl_v1.ui.theme.theme.Forest
+import com.example.rl_v1.ui.theme.theme.GreyGreen
+import com.example.rl_v1.ui.theme.theme.Rlv1Theme
 import com.example.rl_v1.ui.theme.viewmodel.ensureFirebaseSession
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.launch
 
-/*
-- Entry welcome screen with a single "Get Started" action that checks whether
-- the current device has an existing Firestore user profile without creating one prematurely,
-- plus temporary debug controls to inspect, override, or reset the persisted device ID.
-- Design Pattern: Jetpack Compose UI state holder coordinating DeviceIdProvider and UserRepository.
-- Outstanding Issues: Remove the debug Device ID card before production release.
+/**
+ * Entry welcome screen with a single "Get Started" action that checks whether
+ * the current device has an existing Firestore user profile without creating one prematurely.
  */
-
 @Composable
 fun WelcomeScreen(
     onNeedsRegistration: () -> Unit,
@@ -55,10 +56,6 @@ fun WelcomeScreen(
     val deviceIdProvider = remember { SharedPrefsDeviceIdProvider(context) }
     val userRepo = remember { FirestoreUserRepository() }
 
-    var activeDeviceId by remember { mutableStateOf(deviceIdProvider.getDeviceId()) }
-    var customDeviceIdInput by remember { mutableStateOf("") }
-    var debugStatusMessage by remember { mutableStateOf<String?>(null) }
-
     var isChecking by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -70,7 +67,6 @@ fun WelcomeScreen(
             try {
                 ensureFirebaseSession()
                 val userId = deviceIdProvider.getDeviceId()
-                activeDeviceId = userId
                 val result = userRepo.findExistingUser(userId)
 
                 result.onSuccess { existingProfile ->
@@ -94,38 +90,40 @@ fun WelcomeScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .systemBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
     ) {
         Text(
-            text = "Welcome to Rocket Launch!",
-            style = MaterialTheme.typography.headlineMedium,
+            text = "Welcome to Rocket Launch Campsites!",
+            style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold,
+            color = Forest,
             textAlign = TextAlign.Center
         )
 
         Text(
             text = "Discover campsites, join lotteries, and manage your reservations.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyLarge,
+            color = GreyGreen,
             textAlign = TextAlign.Center
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        Button(
-            onClick = { handleGetStarted() },
-            enabled = !isChecking,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            if (isChecking) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp
-                )
-            } else {
-                Text(text = "Get Started")
-            }
+        if (isChecking) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(28.dp),
+                strokeWidth = 2.5.dp,
+                color = Forest
+            )
+        } else {
+            LargeButtonPrimary(
+                text = "Get Started",
+                onClick = { handleGetStarted() }
+            )
         }
 
         if (errorMessage != null) {
@@ -136,81 +134,17 @@ fun WelcomeScreen(
                 textAlign = TextAlign.Center
             )
         }
+    }
+}
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Debug / Testing Card for switching or resetting Device ID
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "Testing: Device ID",
-                    style = MaterialTheme.typography.titleSmall
-                )
-                Text(
-                    text = "Current ID: $activeDeviceId",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                OutlinedTextField(
-                    value = customDeviceIdInput,
-                    onValueChange = {
-                        customDeviceIdInput = it
-                        debugStatusMessage = null
-                    },
-                    label = { Text("Custom Device ID") },
-                    singleLine = true,
-                    enabled = !isChecking,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            val trimmed = customDeviceIdInput.trim()
-                            if (trimmed.isNotEmpty()) {
-                                deviceIdProvider.setDeviceId(trimmed)
-                                activeDeviceId = deviceIdProvider.getDeviceId()
-                                customDeviceIdInput = ""
-                                debugStatusMessage = "Device ID updated."
-                            } else {
-                                debugStatusMessage = "Enter a non-empty ID first."
-                            }
-                        },
-                        enabled = !isChecking,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Set ID")
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            deviceIdProvider.resetDeviceId()
-                            activeDeviceId = deviceIdProvider.getDeviceId()
-                            customDeviceIdInput = ""
-                            debugStatusMessage = "Generated new Device ID."
-                        },
-                        enabled = !isChecking,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("New ID")
-                    }
-                }
-
-                if (debugStatusMessage != null) {
-                    Text(
-                        text = debugStatusMessage!!,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-        }
+@Preview(showBackground = true, backgroundColor = 0xFFFFFFFF)
+@Composable
+private fun WelcomeScreenPreview() {
+    Rlv1Theme(dynamicColor = false) {
+        WelcomeScreen(
+            onNeedsRegistration = {},
+            onAccountDeactivated = {},
+            onAuthenticated = {}
+        )
     }
 }
