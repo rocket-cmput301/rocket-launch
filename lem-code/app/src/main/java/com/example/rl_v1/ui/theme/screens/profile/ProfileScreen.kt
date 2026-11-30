@@ -78,7 +78,6 @@ fun ProfileScreen(
     profile: UserProfile? = null,
     onPublishCampsite: () -> Unit = {},
     onManageCampsites: () -> Unit = {},
-    onViewReservations: () -> Unit = {},
     onRegisterLottery: () -> Unit = {},
     onEditProfilePicture: () -> Unit = {},
     onEditPersonalInformation: () -> Unit = {},
