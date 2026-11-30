@@ -196,12 +196,6 @@ fun ProfileScreen(
             ScreenHeader("Profile and Preferences")
         }
         item {
-            LargeButtonPrimary(
-                "Your Reservations",
-                onClick = onViewReservations
-            )
-        }
-        item {
             Header1("Hosting")
         }
         item {
