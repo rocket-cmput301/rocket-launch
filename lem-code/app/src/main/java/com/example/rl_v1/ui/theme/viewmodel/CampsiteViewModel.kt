@@ -20,9 +20,14 @@ import com.example.rl_v1.repository.FirestoreReservationRepository
 import com.example.rl_v1.repository.LotteryRepository
 import com.example.rl_v1.repository.FirestoreMessageRepository
 import com.example.rl_v1.repository.MessageRepository
+import com.example.rl_v1.repository.FirestoreRatingRepository
+import com.example.rl_v1.repository.RatingRepository
 import com.example.rl_v1.model.Message
 import com.example.rl_v1.repository.ReservationRepository
 import com.example.rl_v1.repository.cancelError
+import com.example.rl_v1.repository.canRate
+import com.example.rl_v1.repository.reviewError
+import com.example.rl_v1.model.Rating
 import com.example.rl_v1.repository.stayNights
 import com.example.rl_v1.search.search
 import com.example.rl_v1.storage.FirebaseImageUploader
@@ -66,7 +71,8 @@ class CampsiteViewModel(
     ) { "sign in before creating CampsiteViewModel" },
     private val notificationRepo: NotificationRepository = FirestoreNotificationRepository(),
     private val messageRepo: MessageRepository = FirestoreMessageRepository(),
-    imageUploader: ImageUploader? = null
+    imageUploader: ImageUploader? = null,
+    private val ratingRepo: RatingRepository = FirestoreRatingRepository()
 
 ) : ViewModel() {
 
@@ -352,6 +358,10 @@ class CampsiteViewModel(
     fun messagesFor(reservationId: String): Flow<List<Message>> =
         messageRepo.observeMessages(reservationId, userId)
 
+    /** Every message in the app, newest first, for the admin's message log. */
+    fun allMessages(): Flow<List<Message>> =
+        messageRepo.observeAllMessages()
+
     /** Sends [text] to the other person on [reservation]; calls [onSent] if it worked. */
     fun sendMessage(reservation: Reservation, text: String, onSent: () -> Unit = {}) {
         viewModelScope.launch {
@@ -361,6 +371,61 @@ class CampsiteViewModel(
                 onSent()
             } else {
                 _message.value = "Could not send: ${result.exceptionOrNull()?.message}"
+            }
+        }
+    }
+
+    /** True if the current user has stayed at [campsiteId], so they can rate it. */
+    fun canRateCampsite(campsiteId: String, reservations: List<Reservation>): Boolean =
+        canRate(campsiteId, userId, reservations, LocalDate.now().toString())
+
+    /** Saves the current user's rating of [stars] for [campsiteId]; keeps any review they wrote. */
+    fun rateCampsite(campsiteId: String, stars: Int) {
+        viewModelScope.launch {
+            val result = ratingRepo.rateCampsite(campsiteId, userId, stars, null)
+            if (result.isSuccess) {
+                _message.value = null
+            } else {
+                _message.value = "Could not save rating: ${result.exceptionOrNull()?.message}"
+            }
+        }
+    }
+
+    /** Posts the current user's review of [campsiteId] with [stars]; calls [onPosted] if it worked. */
+    fun postReview(campsiteId: String, stars: Int, review: String, onPosted: () -> Unit = {}) {
+        val problem = reviewError(stars, review)
+        if (problem != null) {
+            _message.value = problem
+            return
+        }
+        viewModelScope.launch {
+            val result = ratingRepo.rateCampsite(campsiteId, userId, stars, review)
+            if (result.isSuccess) {
+                _message.value = "Review posted"
+                onPosted()
+            } else {
+                _message.value = "Could not post review: ${result.exceptionOrNull()?.message}"
+            }
+        }
+    }
+
+    /** Every rating and review for [campsiteId], newest first, updated live. */
+    fun ratingsFor(campsiteId: String): Flow<List<Rating>> =
+        ratingRepo.observeRatings(campsiteId)
+
+    /** Every rating and review for every campsite, newest first, for the admin. */
+    fun allRatings(): Flow<List<Rating>> =
+        ratingRepo.observeAllRatings()
+
+    /** Removes [rating] (admin); calls [onRemoved] if it worked. */
+    fun removeRating(rating: Rating, onRemoved: () -> Unit = {}) {
+        viewModelScope.launch {
+            val result = ratingRepo.removeRating(rating)
+            if (result.isSuccess) {
+                _message.value = "Rating removed"
+                onRemoved()
+            } else {
+                _message.value = "Could not remove rating: ${result.exceptionOrNull()?.message}"
             }
         }
     }
@@ -434,6 +499,10 @@ class CampsiteViewModel(
     val sentNotifications: StateFlow<List<Notification>> = notificationRepo
         .viewSentNotifications(userId)
         .asState(emptyList())
+
+    /** Every notice anyone has sent, newest first, for the admin's notification log. */
+    fun allNotifications(): Flow<List<Notification>> =
+        notificationRepo.viewAllNotifications()
 
     /** Hides a notice from the Inbox. It stays saved in Firestore as part of the notification log. */
     fun dismiss(notificationId: String): Unit {

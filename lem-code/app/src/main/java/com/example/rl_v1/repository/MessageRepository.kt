@@ -12,4 +12,7 @@ interface MessageRepository {
 
     /** The messages about [reservationId] that [userId] can read, oldest first, updated live. */
     fun observeMessages(reservationId: String, userId: String): Flow<List<Message>>
+
+    /** Every message in the app, newest first, updated live (admin log). */
+    fun observeAllMessages(): Flow<List<Message>>
 }

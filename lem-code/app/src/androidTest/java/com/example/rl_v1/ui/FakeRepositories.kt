@@ -4,6 +4,7 @@ import com.example.rl_v1.model.Campsite
 import com.example.rl_v1.model.CampsiteStatus
 import com.example.rl_v1.model.Lottery
 import com.example.rl_v1.model.Notification
+import com.example.rl_v1.model.Rating
 import com.example.rl_v1.model.Reservation
 import com.example.rl_v1.model.WaitlistEntry
 import com.example.rl_v1.repository.CampsiteRepository
@@ -12,6 +13,7 @@ import com.example.rl_v1.repository.LotteryRepository
 import com.example.rl_v1.model.Message
 import com.example.rl_v1.repository.MessageRepository
 import com.example.rl_v1.repository.NotificationRepository
+import com.example.rl_v1.repository.RatingRepository
 import com.example.rl_v1.repository.ReservationRepository
 import com.example.rl_v1.ui.theme.viewmodel.CampsiteViewModel
 import com.google.firebase.firestore.DocumentReference
@@ -111,6 +113,8 @@ class FakeNotificationRepository(notifications: List<Notification> = emptyList()
 
     override fun viewSentNotifications(senderId: String): Flow<List<Notification>> =
         notifications.map { list -> list.filter { it.sentBy == senderId } }
+
+    override fun viewAllNotifications(): Flow<List<Notification>> = notifications
 
     override suspend fun dismiss(notificationId: String): Result<Unit> {
         notifications.value = notifications.value.map {
@@ -251,6 +255,31 @@ class FakeMessageRepository : MessageRepository {
     override fun observeMessages(reservationId: String, userId: String): Flow<List<Message>> {
         return messages
     }
+
+    override fun observeAllMessages(): Flow<List<Message>> {
+        return messages
+    }
+}
+
+/** Keeps ratings in a list instead of Firestore. */
+class FakeRatingRepository(ratings: List<Rating> = emptyList()) : RatingRepository {
+    val ratings = MutableStateFlow(ratings)
+
+    override suspend fun rateCampsite(campsiteId: String, userId: String, stars: Int, review: String?): Result<Unit> {
+        val rating = Rating(campsiteId + "_" + userId, campsiteId, userId, stars, 0, review ?: "")
+        ratings.value = listOf(rating) + ratings.value.filter { it.id != rating.id }
+        return Result.success(Unit)
+    }
+
+    override fun observeRatings(campsiteId: String): Flow<List<Rating>> =
+        ratings.map { list -> list.filter { it.campsiteId == campsiteId } }
+
+    override fun observeAllRatings(): Flow<List<Rating>> = ratings
+
+    override suspend fun removeRating(rating: Rating): Result<Unit> {
+        ratings.value = ratings.value.filter { it.id != rating.id }
+        return Result.success(Unit)
+    }
 }
 
 /** A view model that uses the fake repositories and a made up user id. */
@@ -261,5 +290,5 @@ fun fakeViewModel(
     notifications: FakeNotificationRepository = FakeNotificationRepository(),
     messages: FakeMessageRepository = FakeMessageRepository()
 ): CampsiteViewModel {
-    return CampsiteViewModel(campsites, reservations, lotteries, userId = "test-user", notificationRepo = notifications, messageRepo = messages)
+    return CampsiteViewModel(campsites, reservations, lotteries, userId = "test-user", notificationRepo = notifications, messageRepo = messages, ratingRepo = FakeRatingRepository())
 }

@@ -27,6 +27,10 @@ import com.example.rl_v1.ui.theme.screens.CampsiteRegistrationScreen
 import com.example.rl_v1.ui.theme.screens.LotteryRegistrationScreen
 import com.example.rl_v1.ui.theme.screens.activity.ActivityScreen
 import com.example.rl_v1.ui.theme.screens.admin.AdminCampsitesScreen
+import com.example.rl_v1.ui.theme.screens.admin.AdminNotificationLogsScreen
+import com.example.rl_v1.ui.theme.screens.admin.AdminMessageLogsScreen
+import com.example.rl_v1.ui.theme.screens.admin.AdminRatingsScreen
+import com.example.rl_v1.ui.theme.screens.explore.ReviewsScreen
 import com.example.rl_v1.ui.theme.screens.admin.AdminProfilesScreen
 import com.example.rl_v1.ui.theme.screens.admin.AdminScreen
 import com.example.rl_v1.ui.theme.screens.explore.CampsiteDetailsScreen
@@ -130,10 +134,19 @@ fun AppNavHost(
             val id = entry.arguments?.getString("id")
             val all by vm.allCampsites.collectAsStateWithLifecycle()
             val campsite = all.firstOrNull { it.id == id }
+            val myReservations by vm.entrantReservations.collectAsStateWithLifecycle()
+            val detailsMessage by vm.message.collectAsStateWithLifecycle()
             if (campsite != null) {
                 CampsiteDetailsScreen(
                     campsite = campsite,
                     onBack = { navController.popBackStack() },
+                    canRate = vm.canRateCampsite(campsite.id, myReservations),          //rate a campsite
+                    onRate = { stars -> vm.rateCampsite(campsite.id, stars) },
+                    onPostReview = { stars, review ->                                    //post a review
+                        vm.postReview(campsite.id, stars, review)
+                    },
+                    message = detailsMessage,
+                    onReviewsClick = { navController.navigate("${Routes.REVIEWS}/${campsite.id}") },
                     onJoin = {
                         vm.callJoinLottery(campID = campsite.id)    //the Real Lottery Repo
                         navController.navigate(BottomTab.Activity.name){
@@ -144,6 +157,15 @@ fun AppNavHost(
                     }
                 )
             }
+        }
+
+        composable("${Routes.REVIEWS}/{id}", arguments = idArgument) { entry ->          //campsite reviews
+            val id = entry.arguments?.getString("id") ?: ""
+            ReviewsScreen(
+                vm = vm,
+                campsiteId = id,
+                onBack = { navController.popBackStack() }
+            )
         }
 
         /* RESERVATIONS
@@ -472,16 +494,47 @@ fun AppNavHost(
             }
         }
 
-        composable(Routes.ADMIN_RATINGS) {
+        composable(Routes.ADMIN_RATINGS) {                                              //remove ratings (admin)
+            LaunchedEffect(isAdmin, userUiState.isLoading) {
+                if (!userUiState.isLoading && !isAdmin) {
+                    navController.navigate(BottomTab.Explore.name) {
+                        popUpTo(BottomTab.Explore.name) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
+            }
 
+            if (isAdmin) {
+                AdminRatingsScreen(
+                    vm = vm,
+                    onBack = { navController.popBackStack() }
+                )
+            }
         }
 
-        composable(Routes.ADMIN_NOTIFICATION_LOGS) {
-
+        composable(Routes.ADMIN_NOTIFICATION_LOGS) {                                    //notification logs (admin)
+            AdminNotificationLogsScreen(
+                vm = vm,
+                onBack = { navController.popBackStack() }
+            )
         }
 
-        composable(Routes.ADMIN_MESSAGE_LOGS) {
+        composable(Routes.ADMIN_MESSAGE_LOGS) {                                         //message logs (admin)
+            LaunchedEffect(isAdmin, userUiState.isLoading) {
+                if (!userUiState.isLoading && !isAdmin) {
+                    navController.navigate(BottomTab.Explore.name) {
+                        popUpTo(BottomTab.Explore.name) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
+            }
 
+            if (isAdmin) {
+                AdminMessageLogsScreen(
+                    vm = vm,
+                    onBack = { navController.popBackStack() }
+                )
+            }
         }
 
         /* OTHER TABS
@@ -499,7 +552,11 @@ fun AppNavHost(
 
         }
         composable(BottomTab.Inbox.name) {
-            InboxScreen(vm, onMessage = { id -> navController.navigate("${Routes.CONVERSATION}/$id") })
+            InboxScreen(
+                vm,
+                onMessage = { id -> navController.navigate("${Routes.CONVERSATION}/$id") },
+                notificationsEnabled = currentProfile?.notificationsEnabled ?: true           //opt out of notifications
+            )
         }
         composable("${Routes.CONVERSATION}/{id}", arguments = idArgument) { entry ->      //owner and entrant messages (US 02.06.01)
             val id = entry.arguments?.getString("id")
