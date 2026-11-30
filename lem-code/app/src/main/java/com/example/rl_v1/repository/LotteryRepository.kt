@@ -1,6 +1,7 @@
 package com.example.rl_v1.repository
 
 import androidx.compose.ui.input.pointer.PointerId
+import com.example.rl_v1.model.JoinWaitlistResult
 import com.example.rl_v1.model.Lottery
 import com.example.rl_v1.model.WaitlistEntry
 import com.google.firebase.firestore.DocumentReference
@@ -19,7 +20,7 @@ interface LotteryRepository {
     suspend fun updateLottery(lottery: Lottery): Unit
 
     /** Creates a WaitlistEntry instance corresponding to a Lottery */
-    suspend fun joinWaitlist(lotteryId: String, entrantId: String): Unit
+    suspend fun joinWaitlist(lotteryId: String, entrantId: String): JoinWaitlistResult
 
     /** Terminates a WaitlistEntry for a Lottery */
     suspend fun leaveWaitlist(lotteryId: String, entrantId: String): Unit
@@ -74,6 +75,8 @@ interface LotteryRepository {
      */
     suspend fun getLotteryID(campID: String): String?
 
+    suspend fun getWaitlistEntry(entrantId: String, lotteryId: String): WaitlistEntry?
+
     /**
      *  Targets a User's WaitlistEntry for a lottery to decline the opportunity had they own the lottery
      *
@@ -85,4 +88,10 @@ interface LotteryRepository {
 
     /** DEV TEST FUNCTION: used to reset all Waitlist Entries; won't exist in the actual implementation */
     suspend fun resetEntries(userID: String)
+
+    /** Returns a campsite's associated lotteries */
+    fun findAssociatedLotteries(campsiteID: String): Flow<List<Lottery>>
+
+    /** Checks if registration OR booking periods of lotteries overlap */
+    suspend fun checkBookingPeriodOverlap(lottery: Lottery): Unit
 }

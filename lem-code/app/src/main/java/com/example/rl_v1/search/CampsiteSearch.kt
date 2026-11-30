@@ -4,6 +4,9 @@ import com.example.rl_v1.model.Campsite
 import com.example.rl_v1.model.Filters
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import java.time.format.ResolverStyle
+import java.util.Locale
 
 /**
  * Returns the campsites whose name or location contains any word of [query].
@@ -15,6 +18,7 @@ fun List<Campsite>.search(query: String): List<Campsite> {
         .split(Regex("[^\\p{L}\\p{N}]+"))
         .filter { it.isNotEmpty() }
         .distinct()
+
     if (words.isEmpty()) return this
 
     return map { it to it.matchCount(words) }
@@ -29,48 +33,80 @@ private fun Campsite.matchCount(words: List<String>): Int {
 }
 
 /**
- *  Returns the campsites that have not been filtered out by a User's selected filters.
- *  No filters selected returns the list unchanged
+ * Returns campsites matching the selected dates, guest count, and preferences.
+ * No filters selected returns the list unchanged.
  *
- *  note: distance and date functionality not implemented yet
+ * Geographic filtering is applied separately in CampsiteViewModel.
  */
-fun List<Campsite>.filterBy(filter: Filters): List<Campsite>{
+fun List<Campsite>.filterBy(filter: Filters): List<Campsite> {
     val filteredList = mutableListOf<Campsite>()
-    for (site in this){     //probably not the most efficient for many sites
+
+    for (site in this) {
         var notEnoughOccupancy = false
         var matchingPreferences = true
         var matchingDates = true
 
-        //if distance >=  deviceLocation - site.location -> then add (distance > filter.distanceFilter)
-
         val dates = filter.dates
-        if (dates != null && dates.startDate.isNotBlank() && dates.endDate.isNotBlank()){
-            val availability = site.availability
-            if (availability != null && availability.startDate.isNotBlank() && availability.endDate.isNotBlank()){  //empty availability check
-                val formatter = DateTimeFormatter.ofPattern("MM/dd/yyyy")
-                val availableStart = LocalDate.parse(site.availability.startDate, formatter)
-                val availableEnd = LocalDate.parse(site.availability.endDate, formatter)
-                val requestedStart = LocalDate.parse(filter.dates.startDate, formatter)
-                val requestedEnd = LocalDate.parse(filter.dates.endDate, formatter)
-                matchingDates = (availableStart <= requestedStart) && (availableEnd >= requestedEnd)
+        val hasDateFilter = dates != null &&
+                (dates.startDate.isNotBlank() || dates.endDate.isNotBlank())
+
+        if (hasDateFilter) {
+            val requestedStart = parseAvailabilityDate(dates?.startDate)
+            val requestedEnd = parseAvailabilityDate(dates?.endDate)
+
+            val availableStart =
+                parseAvailabilityDate(site.availability?.startDate)
+            val availableEnd =
+                parseAvailabilityDate(site.availability?.endDate)
+
+            matchingDates = if (
+                requestedStart == null ||
+                requestedEnd == null ||
+                availableStart == null ||
+                availableEnd == null
+            ) {
+                false
+            } else {
+                !requestedEnd.isBefore(requestedStart) &&
+                        !availableEnd.isBefore(availableStart) &&
+                        !requestedStart.isBefore(availableStart) &&
+                        !requestedEnd.isAfter(availableEnd)
             }
         }
 
         val numGuests = filter.numGuests
-        if (numGuests != null && numGuests != 0){     //default value
+        if (numGuests != null && numGuests != 0) {
             notEnoughOccupancy = site.maxOccupancy < numGuests
         }
 
         val preferences = filter.preferences
-        if (!preferences.isNullOrEmpty()){     //default value
-            matchingPreferences = site.geographicFeature.any { preferences.contains(it) }
+        if (!preferences.isNullOrEmpty()) {
+            matchingPreferences = site.geographicFeature.any {
+                preferences.contains(it)
+            }
         }
 
-        if (notEnoughOccupancy || !matchingPreferences || !matchingDates) {   //don't add site
+        if (notEnoughOccupancy || !matchingPreferences || !matchingDates) {
             continue
         } else {
             filteredList.add(site)
         }
     }
+
     return filteredList
+}
+
+private val availabilityDateFormatter =
+    DateTimeFormatter.ofPattern("MM/dd/uuuu", Locale.US)
+        .withResolverStyle(ResolverStyle.STRICT)
+
+/** Returns null for missing, malformed, or impossible dates. */
+private fun parseAvailabilityDate(value: String?): LocalDate? {
+    if (value.isNullOrBlank()) return null
+
+    return try {
+        LocalDate.parse(value.trim(), availabilityDateFormatter)
+    } catch (error: DateTimeParseException) {
+        null
+    }
 }
