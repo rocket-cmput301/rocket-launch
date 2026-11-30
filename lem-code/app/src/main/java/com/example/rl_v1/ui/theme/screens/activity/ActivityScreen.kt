@@ -213,9 +213,7 @@ fun ActivityScreen(
                             text = "Confirm Decline",
                             textColor = DarkGreen,
                             onClick = {
-                                lottery.campsiteIds.firstOrNull()?.let { campsiteId ->
-                                    vm.callDeclineOp(campID = campsiteId)
-                                }
+                                vm.callDeclineOp(lotteryId = lottery.id)
                             },
                             modifier = Modifier
                                 .fillMaxSize()
