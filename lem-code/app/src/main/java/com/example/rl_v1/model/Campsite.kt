@@ -6,7 +6,7 @@ package com.example.rl_v1.model
  * This class is immutable and holds all the details of a campsite;
  *
  * @property id Unique id, assigned when the campsite is published.
- * @property ownerId Id of the owner who published it.
+ * @property ownerId ID of the owner who published it.
  * @property name Display name, e.g. "Hinton Pines".
  * @property location Where the campsite is, e.g. "Hinton, AB".
  * @property maxOccupancy Maximum number of guests.
@@ -22,7 +22,7 @@ package com.example.rl_v1.model
  * @property cancellationPolicy Cancellation terms.
  * @property availability Dates the campsite posting is available to be reserved.
  * @property geographicFeature Features near / around the Campsite (displayed as 'Tags')
- * @property lottery That campsite's corresponding lottery
+ * @property status Whether the campsite is active or removed.
  */
 data class Campsite(
     val id: String = "",
@@ -42,5 +42,5 @@ data class Campsite(
     val cancellationPolicy: String = "",
     val availability: DateAvailability? = null,
     val geographicFeature: List<String> = emptyList(),
-    val lottery: Lottery? = null
+    val status: CampsiteStatus = CampsiteStatus.ACTIVE,
 )

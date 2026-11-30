@@ -5,11 +5,18 @@ import com.example.rl_v1.model.Lottery
 import com.example.rl_v1.model.WaitlistEntry
 import com.google.firebase.firestore.DocumentReference
 import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
 
 
 /** Reads and writes Campsite Lotteries. */
 
 interface LotteryRepository {
+
+    /** Adds a new verified Lottery to the Firebase 'lotteries' collection */
+    suspend fun publishLottery(lottery: Lottery): Lottery
+
+    /** Updates an already existing Lottery per an Owner's request */
+    suspend fun updateLottery(lottery: Lottery)
 
     /** Creates a WaitlistEntry instance corresponding to a Lottery */
     suspend fun joinWaitlist(lotteryId: String, entrantId: String): Unit
@@ -26,17 +33,23 @@ interface LotteryRepository {
     /** Helper function for other observing functions */
     fun observeAllLotteries(): Flow<List<Lottery>>
 
-    /** Lists Lotteries currently owned by [ownerId] updated live,  */
+    /** Lists Lotteries that [ownerId] has campsites in (created or shared), updated live */
     fun observeLotteriesByOwner(ownerId: String): Flow<List<Lottery>>
 
+    /** Adds [ownerId] and their [campsiteIds] to another owner's lottery (US 02.04.02) */
+    suspend fun addCampsitesToLottery(lotteryId: String, ownerId: String, campsiteIds: List<String>)
+
     /** Look at all the Users in one of [ownerId]'s campsite lotteries (US 02.09.01) */
-    fun observeWaitlistUsersByOwner(campsiteId: String, ownerId: String): Flow<Lottery>
+    fun observeWaitlistUsersByOwner(lotteryId: String, ownerId: String): Flow<List<WaitlistEntry>>
 
     /** Send notifications / announcements to all Users in one of [ownerId]'s campsite lotteries (US 02.10.02); Can only be done by Campsite Owners hence the ownerId parameter*/
     fun notifyWaitlistUsers(campsiteId: String, ownerId: String): Unit
 
     /** Randomly selects a number of Users in a Lottery waitlist to categorize as lottery winners; lottery.maxWinners is the attribute to use to indicate limit */
     suspend fun selectWinners(lotteryId: String): Int
+
+    /** Draws winners for every lottery whose registration period ended before [today] and hasn't been drawn yet; returns how many were drawn */
+    suspend fun drawEndedLotteries(today: LocalDate): Int
 
     /* --- External Functions --- */
 

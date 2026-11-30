@@ -9,14 +9,14 @@
  */
 
 package com.example.rl_v1.repository
-
-import com.example.rl_v1.model.DateAvailability
 import com.example.rl_v1.model.Lottery
 import com.example.rl_v1.model.WaitlistEntry
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.toObject
-import com.google.type.DateTime
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -24,13 +24,107 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.tasks.await
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import kotlin.reflect.typeOf
+import kotlin.random.Random
+
+/** Shuffles [waiting] and splits it into (winners, losers), with at most [maxWinners] winners. */
+fun <T> drawLottery(waiting: List<T>, maxWinners: Int, random: Random = Random.Default): Pair<List<T>, List<T>> {
+    val shuffled = waiting.shuffled(random)
+    val count = maxWinners.coerceAtLeast(0)
+    return shuffled.take(count) to shuffled.drop(count)
+}
+
+/**
+ * Lotteries that are ready for their automatic draw (US 02.05.01): not drawn yet, and the
+ * registration period ended before [today]. The end date is the last day entrants can join,
+ * so the draw happens the day after.
+ */
+fun lotteriesToDraw(lotteries: List<Lottery>, today: LocalDate): List<Lottery> {
+    val formatter = DateTimeFormatter.ofPattern("MM/dd/yyyy")   // lottery dates look like "05/07/2027"
+    val result = mutableListOf<Lottery>()
+    for (lottery in lotteries) {
+        if (lottery.drawn || lottery.registrationPeriod.endDate.isBlank()) {
+            continue
+        }
+        val registrationEnd = LocalDate.parse(lottery.registrationPeriod.endDate, formatter)
+        if (registrationEnd < today) {
+            result.add(lottery)
+        }
+    }
+    return result
+}
 
 class FirestoreLotteryRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
 ): LotteryRepository {
     private val lotteries = firestore.collection("lotteries")
     private val waitlistEntries = firestore.collection("waitlistEntries")   //almost implemented
+
+    /** Saves a new Lottery and returns it with its generated document ID */
+    override suspend fun publishLottery(lottery: Lottery): Lottery {
+        require(lottery.id.isBlank()) { "This lottery already exists, update instead." }
+        require(lottery.ownerId.isNotBlank()) { "An owner is required" }
+        require(lottery.campsiteIds.isNotEmpty()) { "No campsites have been selected for this lottery." }
+        require(lottery.registrationPeriod.startDate.isNotEmpty() && lottery.registrationPeriod.endDate.isNotEmpty()) { "Registration Period invalid." }
+        require(lottery.bookingPeriod.startDate.isNotEmpty() && lottery.bookingPeriod.endDate.isNotEmpty()) { "Booking period invalid." }
+        require(lottery.maxWinners > 0) { "Requires positive (>0) number of lottery winners" }
+
+        val document = lotteries.document()
+        val savedLottery = lottery.copy(id = document.id)
+
+        document.set(savedLottery).await()
+        return savedLottery
+    }
+
+    /** Updates a new lottery and returns its already existing document ID  */
+    override suspend fun updateLottery(lottery: Lottery) {
+        require(lottery.ownerId.isNotBlank()) { "An owner is required" }
+        require(lottery.campsiteIds.isNotEmpty()) { "No campsites have been selected for this lottery update." }
+        require(lottery.registrationPeriod.startDate.isNotEmpty() && lottery.registrationPeriod.endDate.isNotEmpty()) { "Registration Period invalid." }
+        require(lottery.bookingPeriod.startDate.isNotEmpty() && lottery.bookingPeriod.endDate.isNotEmpty()) { "Booking period invalid." }
+        require(lottery.maxWinners > 0) { "Requires positive (>0) number of lottery winners" }
+
+        val currentUser = FirebaseAuth.getInstance().currentUser
+        /* -- Lottery Updating Debugging; will keep around for 1 commit
+        println("========== LOTTERY DEBUG ==========")
+        println("Authenticated UID: ${currentUser?.uid}")
+        println("Lottery owner ID: ${lottery.ownerId}")
+        println("Lottery document ID: ${lottery.id}")
+        -- Lottery Updating Debugging; will keep around for 1 commit
+         */
+        val document = lotteries.document(lottery.id)
+        val snapshot = document.get().await()
+
+        /* -- Lottery Updating Debugging; will keep around for 1 commit
+        println("Snapshot exists: ${snapshot.exists()}")
+        println("Stored owner ID: ${snapshot.getString("ownerId")}")
+
+        println("Kotlin ownership check: ${
+            snapshot.getString("ownerId") == lottery.ownerId
+        }")
+
+        println("Firebase ownership check: ${
+            snapshot.getString("ownerId") == currentUser?.uid
+        }")
+        println("===================================")
+        -- Lottery Updating Debugging; will keep around for 1 commit
+        */
+
+        require(snapshot.exists()) { "This lottery no longer exists" }
+
+        require(snapshot.getString("ownerId") == lottery.ownerId) {                                  //actual
+            "You can only edit your own lotteries"
+        }
+
+        document.update(
+            mapOf(
+                "campsiteIds" to lottery.campsiteIds,
+                "registrationPeriod" to lottery.registrationPeriod,
+                "bookingPeriod" to lottery.bookingPeriod,
+                "maxWinners" to lottery.maxWinners,
+                "capacity" to lottery.capacity
+            )
+        ).await()
+    }
 
     override suspend fun joinWaitlist(lotteryId: String, entrantId: String): Unit {
         val chosenLottery = lotteries.document(lotteryId)
@@ -52,9 +146,11 @@ class FirestoreLotteryRepository(
             if (!exists.isEmpty){
                 println("Entrant already in lottery!")
                 // TODO: notify the user they are already in the lottery via UI: banner pop-up notification maybe?
+
             }
             else{
-                waitlistEntries.add(newEntry)
+                // one fixed id per entrant and lottery, so a double tap writes the same entry instead of a second one
+                waitlistEntries.document("${lotteryId}_$entrantId").set(newEntry).await()
                 // TODO: notify the user of successful join via UI: banner pop-up notification? or switch to Activity Screen? (US 01.03.01)
             }
 
@@ -73,14 +169,11 @@ class FirestoreLotteryRepository(
             .whereEqualTo("lotteryId", lotteryId)
             .limit(1)
             .get().await()
-        if (exists.isEmpty){
-            println("Entry does not exist")     //shouldn't expect to be printed at all
-        }
-        else{
+        if (!exists.isEmpty){
             for (document in exists.documents){
                 document.reference.delete().await()
             }
-            //println("successfully deleted entry")       //doesn't need to notify User since it disappears on their UI --
+            //doesn't need to notify User since it disappears on their UI --
         }
     }
 
@@ -108,7 +201,7 @@ class FirestoreLotteryRepository(
     override fun observeLotteriesByUser(userId: String, type: String): Flow<List<Lottery>>{
         return combine(observeAllLotteries(), observeEntriesByUser(userId)) { lotteries, entries ->
             when (type) {
-                "Selected" -> { //TODO: return a Flow List of Lotteries the User has won (been randomly selected in) after Lottery Selection has been implemented
+                "Selected" -> {     //return a Flow List of Lotteries the User has won (been randomly selected in)
                     val openLotteries = lotteries.filter {it.status == "OPEN"}
                     val userWonEntries = entries.filter {
                         it.entrantId == userId &&
@@ -133,7 +226,7 @@ class FirestoreLotteryRepository(
                         openLotteries.find { it.id == entry.lotteryId }
                     }
                 }
-                "Not Selected" -> { //TODO: return a Flow List of Lotteries the User has lost after Lottery Selection has been implemented
+                "Not Selected" -> { //return a Flow List of Lotteries the User has lost
                     val openLotteries = lotteries.filter { it.status == "OPEN" }
                     val userLostEntries = entries.filter {
                         it.entrantId == userId &&
@@ -145,7 +238,7 @@ class FirestoreLotteryRepository(
                     }
                 }
                 else -> emptyList()
-            }
+            }.distinctBy { it.id }  // an entrant with two entries in one lottery would list it twice and crash the Activity list
         }
     }
 
@@ -164,49 +257,148 @@ class FirestoreLotteryRepository(
         awaitClose { listener.remove() }
     }
 
-    override fun observeLotteriesByOwner(ownerId: String): Flow<List<Lottery>> {        //not needed by a user story
-        TODO("Not yet implemented")
+    override fun observeLotteriesByOwner(ownerId: String): Flow<List<Lottery>> = callbackFlow{        //not needed by a user story; but needed by Manage Campsites -> Lottery Screen
+        // every owner in a lottery is in its ownerIds list, so shared lotteries show up too
+        val query = lotteries.whereArrayContains("ownerIds", ownerId)
+        val listener = query.addSnapshotListener { snapshot, error ->
+            if (error != null){
+                close(error)
+            }
+            else if (snapshot != null){
+                val entryList = snapshot.documents.mapNotNull { document ->
+                    document.toObject(Lottery::class.java)?.copy(id = document.id)
+                }
+                trySend(entryList)
+            }
+        }
+        awaitClose { listener.remove() }
     }
 
-    override fun observeWaitlistUsersByOwner(campsiteId: String, ownerId: String): Flow<Lottery> {       //US 02.09.01
-        TODO("Not yet implemented")
+    override suspend fun addCampsitesToLottery(lotteryId: String, ownerId: String, campsiteIds: List<String>) {
+        require(campsiteIds.isNotEmpty()) { "Select at least one of your campsites." }
+
+        // arrayUnion adds to the lists without removing what the other owners already put in.
+        // It takes each id separately, so the * passes the list's items one by one.
+        lotteries.document(lotteryId).update(
+            mapOf(
+                "campsiteIds" to FieldValue.arrayUnion(*campsiteIds.toTypedArray()),
+                "ownerIds" to FieldValue.arrayUnion(ownerId)
+            )
+        ).await()
+    }
+
+    override fun observeWaitlistUsersByOwner(lotteryId: String, ownerId: String): Flow<List<WaitlistEntry>> = callbackFlow {
+        val query = waitlistEntries
+            .whereEqualTo("lotteryId", lotteryId)
+
+        val listener = query.addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                close(error)
+            } else if (snapshot != null) {
+                val entryList = snapshot.documents.mapNotNull { document ->
+                    document.toObject(WaitlistEntry::class.java)
+                        ?.copy(id = document.id)
+                }
+                trySend(entryList)
+            }
+        }
+        awaitClose { listener.remove() }
     }
 
     override fun notifyWaitlistUsers(campsiteId: String, ownerId: String) {                       //US 02.10.01
         TODO("Not yet implemented")
     }
 
+    /**
+     * Draws [lotteryId]: winners become WON (US 01.03.01) and everyone else still waiting becomes TERMINATED (US 01.03.02).
+     * Each entrant also gets a saved SELECTED or NOT SELECTED notice, written in the same batch.
+     * Returns the number of winners.
+     */
     override suspend fun selectWinners(lotteryId: String): Int {
+        requireNotNull(FirebaseAuth.getInstance().currentUser?.uid) { "Sign in before drawing a lottery" }
         val chosenLottery = lotteries.document(lotteryId).get().await().toObject(Lottery::class.java)
-        val thisLotteryEntries = waitlistEntries                                                          //get a pool of all the WaitlistEntries for this lottery
+            ?: error("Lottery $lotteryId not found")
+        // The notices come from the lottery's owner, even when another user's phone runs the
+        // automatic draw (US 02.05.01), so they show in the owner's sent notifications (US 02.10.02)
+        val ownerId = chosenLottery.ownerId
+        val campsiteNames = chosenLottery.campsiteIds
+            .mapNotNull { firestore.collection("campsites").document(it).get().await().getString("name") }
+            .joinToString()
+        // only entries still in the draw, so drawing again can't re-pick a winner or a loser
+        val waiting = waitlistEntries
             .whereEqualTo("lotteryId", lotteryId)
+            .whereEqualTo("status", "WAITING")
             .get()
             .await()
+            .documents
+        val (winners, losers) = drawLottery(waiting, chosenLottery.maxWinners)
 
-        val winners = thisLotteryEntries.shuffled().take(chosenLottery?.maxWinners!!)                //select the winners randomly
-        var usersGranted: Int = 0
-        for (winner in winners){
-            //winner.toObject(WaitlistEntry::class.java).status = "WON"
-            winner.reference.update("status", "WON").await()            //grant the corresponding winning User permission to make a reservation
+        // One batch, so every entry and its notice save together or none do.
+        // shortcut: a batch holds 500 writes (2 per entrant here); split it if a lottery ever has more than 250 waiting entrants.
+        val notifications = firestore.collection("notifications")
+        val batch = firestore.batch()
+        for (winner in winners) {
+            batch.update(winner.reference, "status", "WON")
+            batch.set(notifications.document(), noticeData(
+                winner.getString("entrantId").orEmpty(), ownerId, "SELECTED",
+                "$campsiteNames · Choose your dates before ${chosenLottery.bookingPeriod.endDate}"
+            ))
+        }
+        for (loser in losers) {
+            batch.update(loser.reference, "status", "TERMINATED")
+            batch.set(notifications.document(), noticeData(
+                loser.getString("entrantId").orEmpty(), ownerId, "NOT SELECTED",
+                "$campsiteNames · You were not picked this time"
+            ))
+        }
+        batch.commit().await()
 
+        return winners.size
+    }
 
-            val winningUserID = winner.toObject(WaitlistEntry::class.java).entrantId
-            //TODO: notify each winner of their lottery win (via notification? via inbox?)
-
-            //if User is successfully notified and granted permissions
-            usersGranted +=1
-            println("Updated ${winner.id} to WON")
+    override suspend fun drawEndedLotteries(today: LocalDate): Int {
+        val allLotteries = lotteries.get().await().documents.mapNotNull { document ->
+            document.toObject(Lottery::class.java)?.copy(id = document.id)
         }
 
-        //TODO: notify all other Users that they lost the lottery (US 01.03.02)
+        var drawnCount = 0
+        for (lottery in lotteriesToDraw(allLotteries, today)) {
+            val document = lotteries.document(lottery.id)
 
-        return usersGranted
+            // Two phones could open the app at the same time. The transaction reads "drawn" and
+            // sets it to true in one step, so only one of them gets to draw this lottery.
+            val claimed = firestore.runTransaction { transaction ->
+                val snapshot = transaction.get(document)
+                if (snapshot.getBoolean("drawn") == true) {
+                    false
+                } else {
+                    transaction.update(document, "drawn", true)
+                    true
+                }
+            }.await()
+
+            if (claimed) {
+                selectWinners(lottery.id)
+                drawnCount++
+            }
+        }
+        return drawnCount
     }
 
     /*
     EXTERNAL FUNCTIONS ----------
      */
 
+    /**
+     *  Extension function that updates a Lottery's status and returns a boolean on if it is still possible to join
+     *
+     *  Defined here in LotteryRepository to preserve Lottery as a data class
+     *  Currently checks eligibility by:
+     *      - lottery size has less than lottery capacity
+     *      - current date is within the registration period
+     *
+     *  @returns Boolean : true if the lottery is still eligible to join false otherwise
+     */
     override suspend fun updateAndCheckStatus(lotteryDocument: DocumentReference): Boolean{
         val entryCount = waitlistEntries
             .whereEqualTo("lotteryId",lotteryDocument.id)    //find matching lotteries
@@ -257,7 +449,7 @@ class FirestoreLotteryRepository(
      *
      *  @returns nothing
      */
-    override suspend fun declineOpportunity(lotteryID: String, entrantID: String){
+    override suspend fun declineOpportunity(lotteryID: String, entrantID: String): Unit{
         val chosenEntry = waitlistEntries                                                    //fetch the winning entry
             .whereEqualTo("lotteryId", lotteryID)
             .whereEqualTo("entrantId", entrantID)
@@ -266,12 +458,9 @@ class FirestoreLotteryRepository(
             .await()
         for (entry in chosenEntry.documents){                                               //for loop may not be the best way to do this but its the only way I know right now
             if (entry.toObject(WaitlistEntry::class.java)?.status == "WON"){    //check if its a winning entry (it should be)
-                entry.reference.update("status","TERMINATED").await()       //only then, change it to terminated
+                entry.reference.update("status","TERMINATED").await()        //only then, change it to terminated
 
-                //OPTIONALLY let the User provide a reason -- (US
-            }
-            else{
-                println("$entry is not a winning entry!")
+                //OPTIONALLY let the User provide a reason
             }
         }
     }
@@ -282,7 +471,6 @@ class FirestoreLotteryRepository(
             .get()
             .await()
         for (entry in toDelete.documents){
-            //println("WILL DELETE: $entry")
             entry.reference.delete()
         }
     }

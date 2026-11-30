@@ -16,6 +16,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
@@ -43,9 +44,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-/**
- * Displays the filter screen and returns selections through confirmFilters.
- */
+/** Displays the filter screen and returns selections through confirmFilters. */
 @Composable
 fun MakeFilterScreen(
     initialDistance: Int = 10,
@@ -57,53 +56,38 @@ fun MakeFilterScreen(
     val formatter = remember {
         DateTimeFormatter.ofPattern("MM/dd/yyyy", Locale.US)
     }
-
     var selectedDistance by remember(initialDistance) {
         mutableIntStateOf(initialDistance)
     }
-
     var selectedDates by remember(initialDates) {
         mutableStateOf(initialDates ?: DateAvailability())
     }
-
     var numGuests by remember(initialGuests) {
         mutableIntStateOf(initialGuests.coerceAtLeast(0))
     }
-
     val preferences = listOf("Forest", "Hiking", "Lake")
-
     val selectedPreferences = remember(initialPreferences) {
         mutableStateListOf(
             *preferences.map { it in initialPreferences }.toTypedArray()
         )
     }
-
     val daysBooked = remember(selectedDates) {
         try {
             val start = LocalDate.parse(selectedDates.startDate, formatter)
             val end = LocalDate.parse(selectedDates.endDate, formatter)
-
-            if (end.isBefore(start)) {
-                0L
-            } else {
-                ChronoUnit.DAYS.between(start, end) + 1
-            }
+            if (end.isBefore(start)) 0L else ChronoUnit.DAYS.between(start, end) + 1
         } catch (error: java.time.format.DateTimeParseException) {
             0L
         }
     }
-
     val selectedChoiceColor = Color(18, 92, 70)
     val choiceColor = Color(231, 238, 229)
-
     val activeFilterBooleans = remember {
         mutableStateListOf(false, false, false)
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
+        modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.Start
     ) {
@@ -113,37 +97,21 @@ fun MakeFilterScreen(
             color = Color.Black,
             fontWeight = FontWeight.Bold
         )
-
         MakeFilterSection(
             header = "Location",
             subheader = "Within $selectedDistance km of my device. Enable on the map.",
-            buttonAction = {
-                activeFilterBooleans[0] = !activeFilterBooleans[0]
-            }
+            buttonAction = { activeFilterBooleans[0] = !activeFilterBooleans[0] }
         )
-
         if (activeFilterBooleans[0]) {
             val distanceOptions = listOf(10, 50, 100)
-
             Row(modifier = Modifier.fillMaxWidth()) {
                 for (distance in distanceOptions) {
                     val isSelected = selectedDistance == distance
-
                     Button(
-                        onClick = {
-                            selectedDistance = distance
-                        },
+                        onClick = { selectedDistance = distance },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isSelected) {
-                                selectedChoiceColor
-                            } else {
-                                choiceColor
-                            },
-                            contentColor = if (isSelected) {
-                                Color.White
-                            } else {
-                                selectedChoiceColor
-                            }
+                            containerColor = if (isSelected) selectedChoiceColor else choiceColor,
+                            contentColor = if (isSelected) Color.White else selectedChoiceColor
                         ),
                         contentPadding = PaddingValues(horizontal = 6.dp),
                         modifier = Modifier.padding(horizontal = 4.dp)
@@ -153,59 +121,39 @@ fun MakeFilterScreen(
                 }
             }
         }
-
         MakeFilterSection(
             header = "Stay date(s)",
             subheader = when {
                 daysBooked == 0L -> "Any dates"
                 daysBooked == 1L -> "${selectedDates.startDate}\n1 day"
-                else ->
-                    "${selectedDates.startDate} - ${selectedDates.endDate}\n$daysBooked days"
+                else -> "${selectedDates.startDate} - ${selectedDates.endDate}\n$daysBooked days"
             },
-            buttonAction = {
-                activeFilterBooleans[1] = !activeFilterBooleans[1]
-            }
+            buttonAction = { activeFilterBooleans[1] = !activeFilterBooleans[1] }
         )
-
         if (activeFilterBooleans[1]) {
             DateRangePickerModal(
                 onDateRangeSelected = { valid, pair ->
                     val startMillis = pair.first
                     val endMillis = pair.second
-
                     if (valid && startMillis != null && endMillis != null) {
                         val start = Instant.ofEpochMilli(startMillis)
-                            .atZone(ZoneOffset.UTC)
-                            .toLocalDate()
-
+                            .atZone(ZoneOffset.UTC).toLocalDate()
                         val end = Instant.ofEpochMilli(endMillis)
-                            .atZone(ZoneOffset.UTC)
-                            .toLocalDate()
-
+                            .atZone(ZoneOffset.UTC).toLocalDate()
                         selectedDates = DateAvailability(
                             startDate = start.format(formatter),
                             endDate = end.format(formatter)
                         )
                     }
                 },
-                onDismiss = {
-                    activeFilterBooleans[1] = false
-                }
+                onDismiss = { activeFilterBooleans[1] = false }
             )
         }
-
         MakeFilterSection(
             header = "Guests",
-            subheader = if (numGuests == 0) {
-                "Any number of guests"
-            } else {
-                "$numGuests"
-            },
-            buttonAction = {
-                activeFilterBooleans[2] = !activeFilterBooleans[2]
-            }
+            subheader = if (numGuests == 0) "Any number of guests" else "$numGuests",
+            buttonAction = { activeFilterBooleans[2] = !activeFilterBooleans[2] }
         )
-
         if (activeFilterBooleans[2]) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -213,39 +161,28 @@ fun MakeFilterScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Button(
-                    onClick = {
-                        numGuests = (numGuests - 1).coerceAtLeast(0)
-                    },
+                    onClick = { numGuests = (numGuests - 1).coerceAtLeast(0) },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = choiceColor,
                         contentColor = selectedChoiceColor
                     ),
                     contentPadding = PaddingValues(horizontal = 2.dp)
-                ) {
-                    Text("-")
-                }
-
+                ) { Text("-") }
                 Text(
                     "$numGuests",
                     modifier = Modifier.padding(horizontal = 8.dp),
                     textAlign = TextAlign.Center
                 )
-
                 Button(
-                    onClick = {
-                        numGuests += 1
-                    },
+                    onClick = { numGuests += 1 },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = choiceColor,
                         contentColor = selectedChoiceColor
                     ),
                     contentPadding = PaddingValues(horizontal = 2.dp)
-                ) {
-                    Text("+")
-                }
+                ) { Text("+") }
             }
         }
-
         Column {
             Text(
                 text = "Campsite Preferences",
@@ -253,7 +190,6 @@ fun MakeFilterScreen(
                 color = Color.Black,
                 fontWeight = FontWeight.Bold
             )
-
             Row(modifier = Modifier.fillMaxWidth()) {
                 for (pref in preferences) {
                     Button(
@@ -262,60 +198,33 @@ fun MakeFilterScreen(
                             selectedPreferences[index] = !selectedPreferences[index]
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (
-                                selectedPreferences[preferences.indexOf(pref)]
-                            ) {
-                                selectedChoiceColor
-                            } else {
-                                choiceColor
-                            },
-                            contentColor = if (
-                                selectedPreferences[preferences.indexOf(pref)]
-                            ) {
-                                Color.White
-                            } else {
-                                selectedChoiceColor
-                            }
+                            containerColor = if (selectedPreferences[preferences.indexOf(pref)]) selectedChoiceColor else choiceColor,
+                            contentColor = if (selectedPreferences[preferences.indexOf(pref)]) Color.White else selectedChoiceColor
                         ),
                         contentPadding = PaddingValues(horizontal = 2.dp),
                         modifier = Modifier.padding(horizontal = 4.dp)
-                    ) {
-                        Text(pref, fontSize = 12.sp)
-                    }
+                    ) { Text(pref, fontSize = 12.sp) }
                 }
             }
-
             // WOW Factor #2: match score based on preferences, if selected.
         }
-
         Column {
             Button(
                 onClick = {
                     val chosenPreferences = arrayListOf<String>()
-
                     for (pref in preferences) {
                         if (selectedPreferences[preferences.indexOf(pref)]) {
                             chosenPreferences.add(pref)
                         }
                     }
-
-                    confirmFilters(
-                        selectedDistance,
-                        selectedDates,
-                        numGuests,
-                        chosenPreferences,
-                        false
-                    )
+                    confirmFilters(selectedDistance, selectedDates, numGuests, chosenPreferences, false)
                 },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = selectedChoiceColor,
                     contentColor = Color.White
                 )
-            ) {
-                Text("Show Campsites")
-            }
-
+            ) { Text("Show Campsites") }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center
@@ -325,7 +234,6 @@ fun MakeFilterScreen(
                         selectedDistance = 10
                         selectedDates = DateAvailability()
                         numGuests = 0
-
                         for (index in selectedPreferences.indices) {
                             selectedPreferences[index] = false
                         }
@@ -334,9 +242,7 @@ fun MakeFilterScreen(
                         containerColor = selectedChoiceColor,
                         contentColor = Color.White
                     )
-                ) {
-                    Text("Reset Filters")
-                }
+                ) { Text("Reset Filters") }
             }
         }
     }
@@ -352,20 +258,13 @@ private fun MakeFilterSection(
     val boxColor = Color(231, 238, 229)
     val buttonHeaderTextColor = Color(24, 47, 39)
     val buttonSubheadTextColor = Color(128, 139, 129)
-
     Button(
-        onClick = {
-            buttonAction()
-        },
+        onClick = { buttonAction() },
         modifier = Modifier.fillMaxWidth(),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = boxColor
-        ),
+        colors = ButtonDefaults.buttonColors(containerColor = boxColor),
         shape = RoundedCornerShape(14.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(top = 10.dp, bottom = 10.dp)
-        ) {
+        Column(modifier = Modifier.padding(top = 10.dp, bottom = 10.dp)) {
             Text(
                 text = header,
                 color = buttonHeaderTextColor,
@@ -375,7 +274,6 @@ private fun MakeFilterSection(
                 textAlign = TextAlign.Start,
                 modifier = Modifier.fillMaxWidth()
             )
-
             Text(
                 text = subheader,
                 color = buttonSubheadTextColor,
@@ -394,88 +292,64 @@ private fun MakeFilterSection(
  */
 @Composable
 fun DateRangePickerModal(
+    minDate: LocalDate = LocalDate.now(),
+    maxDate: LocalDate = LocalDate.now().plusYears(1),
     onDateRangeSelected: (Boolean, Pair<Long?, Long?>) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val today = LocalDate.now()
-    val latestDate = today.plusYears(1)
-
     val dateRangePickerState = rememberDateRangePickerState(
-        yearRange = today.year..latestDate.year
+        yearRange = minDate.year..maxDate.year,
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+                val date = Instant.ofEpochMilli(utcTimeMillis)
+                    .atZone(ZoneOffset.UTC).toLocalDate()
+                return !date.isBefore(minDate) && !date.isAfter(maxDate)
+            }
+        }
     )
-
-    var warningMsg by remember {
-        mutableStateOf("Select date range")
-    }
-
+    var warningMsg by remember { mutableStateOf("Select date range") }
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(
                 onClick = {
-                    val startMillis =
-                        dateRangePickerState.selectedStartDateMillis
-                    val endMillis =
-                        dateRangePickerState.selectedEndDateMillis
-
+                    val startMillis = dateRangePickerState.selectedStartDateMillis
+                    val endMillis = dateRangePickerState.selectedEndDateMillis
                     if (startMillis == null || endMillis == null) {
                         warningMsg = "Please select a start and end date."
                         return@TextButton
                     }
-
                     val start = Instant.ofEpochMilli(startMillis)
-                        .atZone(ZoneOffset.UTC)
-                        .toLocalDate()
-
+                        .atZone(ZoneOffset.UTC).toLocalDate()
                     val end = Instant.ofEpochMilli(endMillis)
-                        .atZone(ZoneOffset.UTC)
-                        .toLocalDate()
-
-                    val currentDate = LocalDate.now()
-                    val lastAllowedDate = currentDate.plusYears(1)
-
+                        .atZone(ZoneOffset.UTC).toLocalDate()
                     when {
-                        start.isBefore(currentDate) -> {
-                            warningMsg = "The start date cannot be in the past."
+                        start.isBefore(minDate) -> {
+                            warningMsg = "The start date is too early."
                         }
-
                         end.isBefore(start) -> {
-                            warningMsg =
-                                "The end date must not precede the start date."
+                            warningMsg = "The end date must not precede the start date."
                         }
-
-                        end.isAfter(lastAllowedDate) -> {
-                            warningMsg = "Choose dates within the next year."
+                        end.isAfter(maxDate) -> {
+                            warningMsg = "The end date exceeds the allowed range."
                         }
-
                         else -> {
-                            onDateRangeSelected(
-                                true,
-                                Pair(startMillis, endMillis)
-                            )
+                            onDateRangeSelected(true, Pair(startMillis, endMillis))
                             onDismiss()
                         }
                     }
                 }
-            ) {
-                Text("OK")
-            }
+            ) { Text("OK") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
+            TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     ) {
         DateRangePicker(
             state = dateRangePickerState,
-            title = {
-                Text(warningMsg)
-            },
+            title = { Text(warningMsg) },
             showModeToggle = false,
-            modifier = Modifier
-                .height(500.dp)
-                .padding(16.dp)
+            modifier = Modifier.height(500.dp).padding(16.dp)
         )
     }
 }
@@ -483,7 +357,5 @@ fun DateRangePickerModal(
 @Preview
 @Composable
 fun MakeFilterScreenPreview() {
-    MakeFilterScreen(
-        confirmFilters = { _, _, _, _, _ -> Unit }
-    )
+    MakeFilterScreen(confirmFilters = { _, _, _, _, _ -> Unit })
 }

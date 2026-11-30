@@ -3,6 +3,7 @@ package com.example.rl_v1.ui.theme.screens.activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,18 +35,24 @@ import com.example.rl_v1.ui.theme.viewmodel.CampsiteViewModel
 import java.time.LocalDate
 import java.util.Locale
 
-/** Activity tab: the user's reservations, and placeholder lottery cards. */
+/** Activity tab: the user's reservations and lottery status. */
 @Composable
 fun ActivityScreen(
     vm: CampsiteViewModel,
-    initiallyShowReservations: Boolean = false
+    initiallyShowReservations: Boolean = false,
+    onBook: (String) -> Unit = {},
+    onOpenReservation: (String) -> Unit = {}
 ) {
-    var showReservations by rememberSaveable {
+    var showReservations by rememberSaveable(initiallyShowReservations) {
         mutableStateOf(initiallyShowReservations)
     }
+
+    var reservationTab by rememberSaveable {
+        mutableStateOf("Active")
+    }
+
     val reservations by vm.entrantReservations.collectAsStateWithLifecycle()
     val campsites by vm.allCampsites.collectAsStateWithLifecycle()
-    var reservationTab by rememberSaveable { mutableStateOf("Active") }
     val today = LocalDate.now()
 
     val visibleReservations = when (reservationTab) {
@@ -65,18 +72,31 @@ fun ActivityScreen(
             .fillMaxSize()
             .background(Color.White)
             .padding(top = 16.dp)
-    ){
-        item{
-            ScreenHeader(if (showReservations) "Your Reservations" else "Lottery Status")
+    ) {
+        item {
+            ScreenHeader(
+                if (showReservations) "Your Reservations" else "Lottery Status"
+            )
         }
-        item{
-            Row(verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmallButtonPrimary(text = "Lotteries", onClick = { showReservations = false }, dark = !showReservations)
-                SmallButtonPrimary(text = "Reservations", onClick = { showReservations = true }, dark = showReservations)
-            }
 
+        item {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SmallButtonPrimary(
+                    text = "Lotteries",
+                    onClick = { showReservations = false },
+                    dark = !showReservations
+                )
+                SmallButtonPrimary(
+                    text = "Reservations",
+                    onClick = { showReservations = true },
+                    dark = showReservations
+                )
+            }
         }
+
         if (showReservations) {
             item {
                 Row(
@@ -113,63 +133,130 @@ fun ActivityScreen(
                 }
             }
 
-            items(visibleReservations, key = { it.id }) { reservation ->
+            items(
+                items = visibleReservations,
+                key = { it.id }
+            ) { reservation ->
                 val name = campsites.firstOrNull {
                     it.id == reservation.campsiteId
                 }?.name ?: "Campsite"
 
-                PrimaryTextBox(
-                    value = "${reservation.checkInDate} to " +
-                            "${reservation.checkOutDate} • " +
-                            "${reservation.numberOfGuests} guests • $" +
-                            String.format(Locale.US, "%.2f", reservation.totalPrice),
-                    label = "${reservation.status.uppercase()} • ${name.uppercase()}"
-                )
-            }
-        } else {
-            if (selectedLotteries.isEmpty()){
-                item{
-                    Text("You have not been selected in any Lotteries.")
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PrimaryTextBox(
+                        value = "${reservation.checkInDate} to " +
+                                "${reservation.checkOutDate} • " +
+                                "${reservation.numberOfGuests} guests • $" +
+                                String.format(
+                                    Locale.US,
+                                    "%.2f",
+                                    reservation.totalPrice
+                                ),
+                        label = "${reservation.status.uppercase()} • ${name.uppercase()}"
+                    )
+
+                    SmallButtonPrimary(
+                        text = "Open reservation",
+                        onClick = {
+                            onOpenReservation(reservation.id)
+                        }
+                    )
                 }
             }
-            else{
-                items(selectedLotteries, key = {it.id}) { lottery ->
-                    val correspondingCampsite = campsites.filter { it.id in lottery.campsiteIds }
+        } else {
+            if (selectedLotteries.isEmpty()) {
+                item {
+                    Text("You have not been selected in any Lotteries.")
+                }
+            } else {
+                items(
+                    items = selectedLotteries,
+                    key = { "selected-${it.id}" }
+                ) { lottery ->
+                    var confirmDecline by remember {
+                        mutableStateOf(false)
+                    }
+
+                    val correspondingCampsites = campsites.filter {
+                        it.id in lottery.campsiteIds
+                    }
+
                     PrimaryTextBox(
-                        value = "You can book now. Choose remaining dates by ${lottery.registrationPeriod.endDate}",
-                        label = "SELECTED • ${correspondingCampsite.joinToString { it.name }}",
-                        Modifier.fillMaxSize().padding(bottom = 8.dp),
+                        value = "You can book now. Choose remaining dates before " +
+                                "${lottery.bookingPeriod.endDate}.",
+                        label = "SELECTED • ${correspondingCampsites.joinToString { it.name }}",
+                        Modifier
+                            .fillMaxSize()
+                            .padding(bottom = 8.dp)
                     )
+
                     LargeButtonPrimary(
                         "Choose campsite & dates",
                         onClick = {
-                            //TODO: prompt the same 'Select Dates' button from CampsiteDetailsScreen.kt (US 01.04.01 and US 01.04.02)
-                        })
-                    PrimaryClickableText(
-                        text = "Decline Opportunity",
-                        textColor = DarkGreen,
-                        onClick = {
-                            vm.callDeclineOp(campID = lottery.campsiteIds[0])              //set status to 'TERMINATED' after a confirmation (US 01.04.03)
-                        },
-                        modifier = Modifier.fillMaxSize().padding(top = 8.dp),
+                            onBook(lottery.id)
+                        }
                     )
+
+                    if (confirmDecline) {
+                        PrimaryClickableText(
+                            text = "Cancel Decline",
+                            textColor = DarkGreen,
+                            onClick = {
+                                confirmDecline = false
+                            },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = 8.dp)
+                        )
+
+                        PrimaryClickableText(
+                            text = "Confirm Decline",
+                            textColor = DarkGreen,
+                            onClick = {
+                                lottery.campsiteIds.firstOrNull()?.let { campsiteId ->
+                                    vm.callDeclineOp(campID = campsiteId)
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = 8.dp)
+                        )
+                    } else {
+                        PrimaryClickableText(
+                            text = "Decline Opportunity",
+                            textColor = DarkGreen,
+                            onClick = {
+                                confirmDecline = true
+                            },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = 8.dp)
+                        )
+                    }
                 }
             }
 
-            //disposed of placeholder
             if (joinedLotteries.isEmpty()) {
                 item {
                     Text("You are not in any Lottery Waitlists.")
                 }
-            }
-            else {
-                items(joinedLotteries, key = { it.id }) { lottery ->
-                    var confirmPrompt by remember { mutableStateOf(false) }
-                    val correspondingCampsite =
-                        campsites.filter { it.id in lottery.campsiteIds }  //uses filter because multiple campsites may be grouped
+            } else {
+                items(
+                    items = joinedLotteries,
+                    key = { "joined-${it.id}" }
+                ) { lottery ->
+                    var confirmPrompt by remember {
+                        mutableStateOf(false)
+                    }
+
+                    val correspondingCampsites = campsites.filter {
+                        it.id in lottery.campsiteIds
+                    }
+
                     PrimaryTextBox(
                         value = "Draw after ${lottery.registrationPeriod.endDate}",
-                        label = "JOINED • ${correspondingCampsite.joinToString { it.name }}"
+                        label = "JOINED • ${correspondingCampsites.joinToString { it.name }}"
                     )
 
                     if (confirmPrompt) {
@@ -179,48 +266,69 @@ fun ActivityScreen(
                             onClick = {
                                 confirmPrompt = false
                             },
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize()
                         )
+
                         PrimaryClickableText(
                             text = "Confirm Leave",
                             textColor = DarkGreen,
                             onClick = {
-                                vm.callLeaveLottery(lottery.campsiteIds[0])     //remove first campsite, if its a list it removes it anyway due to filter in callLeave()
+                                lottery.campsiteIds.firstOrNull()?.let { campsiteId ->
+                                    vm.callLeaveLottery(campsiteId)
+                                }
                             },
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize()
                         )
                     } else {
                         PrimaryClickableText(
                             text = "Leave waiting list",
                             textColor = DarkGreen,
                             onClick = {
-                                confirmPrompt = true    //confirm first
+                                confirmPrompt = true
                             },
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize()
                         )
                     }
-                    SmallButtonPrimary(text = "Dev Test Lottery Selection", onClick = {vm.callWinnerSelection(lottery.campsiteIds[0])})     //TEST BUTTON JUST TO WIN A LOTTERY
-                }
-            }
-            if (notSelectedLotteries.isEmpty()){
-                item {
-                    Text("You have not lost any lotteries.")
-                }
-            }
-            else{
-                items(notSelectedLotteries, key = {it.id}){ lottery ->
-                    val correspondingCampsite = campsites.filter { it.id in lottery.campsiteIds }  //uses filter because multiple campsites may be grouped
-                    SecondaryTextBox(
-                        value = "You were not selected in this draw. Explore other campsites",
-                        label = "NOT SELECTED • ${correspondingCampsite.joinToString { it.name }}"
+
+                    // Existing development control.
+                    SmallButtonPrimary(
+                        text = "Dev Test Lottery Selection",
+                        onClick = {
+                            lottery.campsiteIds.firstOrNull()?.let { campsiteId ->
+                                vm.callWinnerSelection(campsiteId)
+                            }
+                        }
                     )
                 }
             }
-            item{
-                //TESTING BUTTON: resets the statuses of the Lotteries by deleting them
+
+            if (notSelectedLotteries.isEmpty()) {
+                item {
+                    Text("You have not lost any lotteries.")
+                }
+            } else {
+                items(
+                    items = notSelectedLotteries,
+                    key = { "not-selected-${it.id}" }
+                ) { lottery ->
+                    val correspondingCampsites = campsites.filter {
+                        it.id in lottery.campsiteIds
+                    }
+
+                    SecondaryTextBox(
+                        value = "You were not selected in this draw. Explore other campsites",
+                        label = "NOT SELECTED • ${correspondingCampsites.joinToString { it.name }}"
+                    )
+                }
+            }
+
+            item {
+                // Existing development control.
                 SmallButtonPrimary(
                     text = "Dev Test Lottery Reset",
-                    onClick = { vm.resetEntries() }
+                    onClick = {
+                        vm.resetEntries()
+                    }
                 )
             }
         }

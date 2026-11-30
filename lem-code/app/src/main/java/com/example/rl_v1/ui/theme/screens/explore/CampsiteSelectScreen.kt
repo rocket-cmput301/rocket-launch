@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,6 +16,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,12 +33,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.SubcomposeAsyncImage
+import coil3.compose.SubcomposeAsyncImage
 import com.example.rl_v1.model.Campsite
 import com.example.rl_v1.ui.theme.components.CampsiteCard
 import com.example.rl_v1.ui.theme.components.Header1
 import com.example.rl_v1.ui.theme.components.LargeButtonPrimary
 import com.example.rl_v1.ui.theme.components.ScreenHeader
+import com.example.rl_v1.ui.theme.theme.Cream
+import com.example.rl_v1.ui.theme.theme.Forest
 import com.example.rl_v1.ui.theme.viewmodel.CampsiteViewModel
 
 /**
@@ -83,7 +90,7 @@ fun CampsiteSelectScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.White)
+            .background(Cream)
     ) {
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -93,6 +100,21 @@ fun CampsiteSelectScreen(
                 .padding(top = 16.dp)
         ) {
             item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = Forest
+                        )
+                    }
+                }
+            }
+
+            item {
                 ScreenHeader("Select a Campsite")
             }
 
@@ -100,6 +122,13 @@ fun CampsiteSelectScreen(
                 item {
                     Text(text, color = Color.Red)
                 }
+            }
+
+            item {
+                Text(
+                    text = "${campsites.size} campsites",
+                    fontWeight = FontWeight.SemiBold
+                )
             }
 
             item {
@@ -181,7 +210,7 @@ fun CampsiteSelectScreen(
 
             item {
                 LargeButtonPrimary(
-                    text = "Explore map",
+                    text = "Back to map",
                     onClick = onBack
                 )
             }
@@ -213,7 +242,7 @@ private fun FeaturedCampsitePhoto(
                 .clip(RoundedCornerShape(20.dp))
                 .background(Color(0xFFE5EDE3)),
             loading = {
-                FeaturedPhotoMessage("Loading photo…")
+                FeaturedPhotoMessage("Loading photo...")
             },
             error = {
                 FeaturedPhotoMessage("Photo unavailable")

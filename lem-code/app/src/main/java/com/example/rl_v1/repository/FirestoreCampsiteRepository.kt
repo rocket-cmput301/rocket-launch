@@ -1,19 +1,27 @@
 package com.example.rl_v1.repository
 
 import com.example.rl_v1.model.Campsite
+import com.example.rl_v1.model.CampsiteStatus
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import com.example.rl_v1.model.UserProfile
+import com.example.rl_v1.model.UserRole
+import com.example.rl_v1.model.UserStatus
+import com.google.firebase.firestore.DocumentSnapshot
 
 /**
  * saves and observes campsite listings in Cloud Firestore.
  * the listing updates, deletion and pagination are not implemented yet.
+ * @param firestore the Cloud Firestore instance.
+ * @param userRepository the repository for user profiles.
  */
 class FirestoreCampsiteRepository(
-    private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
+    private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val userRepository: UserRepository = FirestoreUserRepository(),
 ) : CampsiteRepository {
 
     private val campsites = firestore.collection("campsites")
@@ -27,6 +35,9 @@ class FirestoreCampsiteRepository(
             "New campsites start without ratings"
         }
 
+        val ownerProfile = requireActiveOwnerProfile(campsite.ownerId)
+        require(ownerProfile.userId == campsite.ownerId) { "Owner profile mismatch" }
+
         val document = campsites.document()
         val savedCampsite = campsite.copy(id = document.id)
 
@@ -37,6 +48,7 @@ class FirestoreCampsiteRepository(
     /** updates the editable details of a listing, only if the owner matches. */
     override suspend fun updateCampsite(campsite: Campsite, ownerId: String) {
         require(campsite.id.isNotBlank()) { "A campsite id is required" }
+        require(ownerId.isNotBlank()) { "An owner is required" }
         validateDetails(campsite)
 
         val document = campsites.document(campsite.id)
@@ -46,6 +58,8 @@ class FirestoreCampsiteRepository(
         require(snapshot.getString("ownerId") == ownerId) {
             "You can only edit your own campsites"
         }
+
+        requireActiveOwnerProfile(ownerId)
 
         // Only editable fields are written: id, ownerId, rating and ratingCount stay as they are.
         document.update(
@@ -64,6 +78,22 @@ class FirestoreCampsiteRepository(
                 "availability" to campsite.availability
             )
         ).await()
+    }
+
+    private suspend fun requireActiveOwnerProfile(ownerId: String): UserProfile {
+        val profile = userRepository.findExistingUser(ownerId).getOrElse { error ->
+            throw IllegalStateException("Could not verify owner profile: ${error.message}", error)
+        }
+        val existingProfile = requireNotNull(profile) {
+            "Campsite owner profile not found"
+        }
+        require(existingProfile.status == UserStatus.ACTIVE) {
+            "Campsite owner account is not active (status: ${existingProfile.status.name})"
+        }
+        require(existingProfile.hasRole(UserRole.OWNER)) {
+            "User does not have the OWNER role"
+        }
+        return existingProfile
     }
 
     private fun validateDetails(campsite: Campsite) {
@@ -120,8 +150,7 @@ class FirestoreCampsiteRepository(
                 } else if (snapshot != null) {
                     try {
                         val listings = snapshot.documents.mapNotNull { document ->
-                            document.toObject(Campsite::class.java)
-                                ?.copy(id = document.id)
+                            document.toCampsiteOrNull()
                         }
 
                         trySend(listings)
@@ -135,4 +164,34 @@ class FirestoreCampsiteRepository(
                 listener.remove()
             }
         }
+
+    override suspend fun setCampsiteRemovedByAdmin(campsiteId: String, removed: Boolean) {
+        require(campsiteId.isNotBlank()) { "A campsite id is required" }
+
+        val document = campsites.document(campsiteId)
+        val snapshot = document.get().await()
+        require(snapshot.exists()) { "This campsite no longer exists" }
+
+        val targetStatus = if (removed) CampsiteStatus.REMOVED else CampsiteStatus.ACTIVE
+        document.update("status", targetStatus.name).await()
+    }
+}
+
+/**
+ * Helper method that converts a Firestore [DocumentSnapshot] to a [Campsite] object.
+ * Initializes the status of old campsites to [CampsiteStatus.ACTIVE].
+ */
+private fun DocumentSnapshot.toCampsiteOrNull(): Campsite? {
+    val parsed = toObject(Campsite::class.java) ?: return null
+    val rawStatus = getString("status")?.trim()?.uppercase()
+    val resolvedStatus = when (rawStatus) {
+        null, "" -> CampsiteStatus.ACTIVE
+        CampsiteStatus.REMOVED.name -> CampsiteStatus.REMOVED
+        CampsiteStatus.ACTIVE.name -> CampsiteStatus.ACTIVE
+        else -> CampsiteStatus.ACTIVE
+    }
+    return parsed.copy(
+        id = id,
+        status = resolvedStatus
+    )
 }

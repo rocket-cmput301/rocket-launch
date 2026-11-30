@@ -1,24 +1,39 @@
 package com.example.rl_v1.ui.theme.viewmodel
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.rl_v1.model.Campsite
+import com.example.rl_v1.model.CampsiteStatus
 import com.example.rl_v1.model.DateAvailability
 import com.example.rl_v1.model.Filters
 import com.example.rl_v1.model.Lottery
 import com.example.rl_v1.model.MapSearchArea
+import com.example.rl_v1.model.Message
 import com.example.rl_v1.model.NearbySearchArea
+import com.example.rl_v1.model.Notification
 import com.example.rl_v1.model.Reservation
+import com.example.rl_v1.model.WaitlistEntry
 import com.example.rl_v1.repository.CampsiteRepository
 import com.example.rl_v1.repository.FirestoreCampsiteRepository
 import com.example.rl_v1.repository.FirestoreLotteryRepository
+import com.example.rl_v1.repository.FirestoreMessageRepository
+import com.example.rl_v1.repository.FirestoreNotificationRepository
 import com.example.rl_v1.repository.FirestoreReservationRepository
 import com.example.rl_v1.repository.LotteryRepository
+import com.example.rl_v1.repository.MessageRepository
+import com.example.rl_v1.repository.NotificationRepository
 import com.example.rl_v1.repository.ReservationRepository
+import com.example.rl_v1.repository.cancelError
 import com.example.rl_v1.repository.stayNights
 import com.example.rl_v1.search.filterBy
 import com.example.rl_v1.search.search
+import com.example.rl_v1.storage.FirebaseImageUploader
+import com.example.rl_v1.storage.ImageUploader
+import com.example.rl_v1.ui.theme.screens.owner.announcementError
+import com.example.rl_v1.ui.theme.screens.owner.lotteriesToJoin
 import com.google.firebase.auth.FirebaseAuth
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,21 +41,36 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
  * connects campsite and reservation screens to Firestore.
  * lottery eligibility is not implemented as of now
+ * @param campsiteRepo the repository for campsites.
+ * @param reservationRepo the repository for reservations.
+ * @param removedOwnerIds the set of owner IDs of removed owners.
+ * @param userId the ID of the current user.
  */
 class CampsiteViewModel(
     private val campsiteRepo: CampsiteRepository = FirestoreCampsiteRepository(),
     private val reservationRepo: ReservationRepository = FirestoreReservationRepository(),
     private val lotteryRepo: LotteryRepository = FirestoreLotteryRepository(),
+    removedOwnerIds: Flow<Set<String>> = emptyFlow(),
     private val userId: String = requireNotNull(
         FirebaseAuth.getInstance().currentUser?.uid
-    ) { "sign in before creating CampsiteViewModel" }
+    ) { "sign in before creating CampsiteViewModel" },
+    private val notificationRepo: NotificationRepository = FirestoreNotificationRepository(),
+    private val messageRepo: MessageRepository = FirestoreMessageRepository(),
+    imageUploader: ImageUploader? = null
 ) : ViewModel() {
+
+    /** Uploads campsite photos; created only when first needed, so tests without Firebase Storage still work. */
+    private val uploader: ImageUploader by lazy {
+        imageUploader ?: FirebaseImageUploader()
+    }
 
     private val _message = MutableStateFlow<String?>(null)
 
@@ -65,9 +95,47 @@ class CampsiteViewModel(
         _searchQuery.value = query
     }
 
-    /** all campsites narrowed by the search text. */
+    private val activeRemovedOwnerIds: StateFlow<Set<String>> = removedOwnerIds
+        .asState(emptySet())
+
+    /** Campsites visible to entrants/browsing after hiding REMOVED campsites and REMOVED/DELETED owners. */
+    val visibleCampsites: StateFlow<List<Campsite>> =
+        combine(allCampsites, activeRemovedOwnerIds) { campsites, removedOwnerIds ->
+            campsites.filterNot { campsite ->
+                campsite.status == CampsiteStatus.REMOVED ||
+                        (removedOwnerIds.isNotEmpty() && campsite.ownerId in removedOwnerIds)
+            }
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            emptyList()
+        )
+
+    /** Toggles ACTIVE and REMOVED status of a campsite, controlling visibility to entrants */
+    fun setCampsiteRemovedByAdmin(
+        campsiteId: String,
+        removed: Boolean,
+        onResult: (Result<Unit>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _message.value = if (removed) "Removing campsite..." else "Restoring campsite..."
+            try {
+                campsiteRepo.setCampsiteRemovedByAdmin(campsiteId, removed)
+                _message.value =
+                    if (removed) "Campsite marked as removed" else "Campsite restored to active"
+                onResult(Result.success(Unit))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _message.value = "Could not update campsite status: ${error.message}"
+                onResult(Result.failure(error))
+            }
+        }
+    }
+
+    /** Campsites narrowed by search text, excluding removed campsites and owners. */
     val searchedCampsites: StateFlow<List<Campsite>> =
-        combine(allCampsites, _searchQuery) { list, query ->
+        combine(visibleCampsites, _searchQuery) { list, query ->
             list.search(query)
         }.stateIn(
             viewModelScope,
@@ -206,15 +274,31 @@ class CampsiteViewModel(
         cancellationPolicy: String = "",
         availableFrom: String = "",
         availableTo: String = "",
+        imageUri: Uri? = null,
         onDone: () -> Unit = {}
     ) {
         if (publishing) return
 
         publishing = true
-        _message.value = "Publishing..."
+        _message.value = if (imageUri != null) "Uploading image..." else "Publishing..."
 
         viewModelScope.launch {
             try {
+                // Upload the picked photo first; if that fails, nothing is published so the
+                // owner can retry or remove the image (handled by the catch below).
+                val uploadedImageUrl = if (imageUri != null) {
+                    try {
+                        uploader.uploadCampsiteImage(userId, imageUri)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        _message.value = "Could not upload image: ${error.message}"
+                        return@launch
+                    }.also { _message.value = "Publishing..." }
+                } else {
+                    imageUrl
+                }
+
                 val campsite = campsiteRepo.publishCampsite(
                     Campsite(
                         ownerId = userId,
@@ -228,20 +312,13 @@ class CampsiteViewModel(
                             .filter { it.isNotEmpty() },
                         latitude = latitude,
                         longitude = longitude,
-                        imageUrl = imageUrl?.trim()?.ifEmpty { null },
+                        imageUrl = uploadedImageUrl?.trim()?.ifEmpty { null },
                         rules = rules.trim(),
                         cancellationPolicy = cancellationPolicy.trim(),
                         availability = DateAvailability(
                             startDate = availableFrom.trim(),
                             endDate = availableTo.trim()
                         ),
-                        lottery = Lottery(
-                            registrationPeriod = DateAvailability(
-                                availableFrom.trim(),
-                                availableTo.trim()
-                            )
-                        ) // test
-                        // lottery = Lottery()
                     )
                 )
 
@@ -257,16 +334,34 @@ class CampsiteViewModel(
         }
     }
 
-    /** saves edits to one of the current user's campsites; [onDone] runs only on success. */
-    fun update(campsite: Campsite, onDone: () -> Unit = {}) {
+    /**
+     * saves edits to one of the current user's campsites; [onDone] runs only on success.
+     * When [newImageUri] is given, that picked photo is uploaded first and saved as the
+     * campsite's imageUrl; if the upload fails nothing is saved.
+     */
+    fun update(campsite: Campsite, newImageUri: Uri? = null, onDone: () -> Unit = {}) {
         if (updating) return
 
         updating = true
-        _message.value = "Saving..."
+        _message.value = if (newImageUri != null) "Uploading image..." else "Saving..."
 
         viewModelScope.launch {
             try {
-                campsiteRepo.updateCampsite(campsite, userId)
+                val toSave = if (newImageUri != null) {
+                    val url = try {
+                        uploader.uploadCampsiteImage(userId, newImageUri)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        _message.value = "Could not upload image: ${error.message}"
+                        return@launch
+                    }
+                    _message.value = "Saving..."
+                    campsite.copy(imageUrl = url)
+                } else {
+                    campsite
+                }
+                campsiteRepo.updateCampsite(toSave, userId)
                 _message.value = "Saved ${campsite.name}"
                 onDone()
             } catch (error: CancellationException) {
@@ -317,6 +412,7 @@ class CampsiteViewModel(
                 ).fold(
                     onSuccess = { reservation ->
                         _message.value = null
+                        notify(userId, "RESERVED", stayText(reservation, campsite.name))
                         onBooked(reservation)
                     },
                     onFailure = { error ->
@@ -340,9 +436,109 @@ class CampsiteViewModel(
 
             if (result.isSuccess) {
                 _message.value = "Reservation rejected"
+                notify(reservation.entrantId, "REJECTED", stayText(reservation))
             } else {
                 _message.value =
                     "Could not reject: ${result.exceptionOrNull()?.message}"
+            }
+        }
+    }
+
+    /** The messages about [reservationId] between its owner and entrant, updated live (US 02.06.01). */
+    fun messagesFor(reservationId: String): Flow<List<Message>> =
+        messageRepo.observeMessages(reservationId, userId)
+
+    /** Sends [text] to the other person on [reservation]; calls [onSent] if it worked. */
+    fun sendMessage(reservation: Reservation, text: String, onSent: () -> Unit = {}) {
+        viewModelScope.launch {
+            val result = messageRepo.sendMessage(reservation, userId, text)
+            if (result.isSuccess) {
+                _message.value = null
+                onSent()
+            } else {
+                _message.value = "Could not send: ${result.exceptionOrNull()?.message}"
+            }
+        }
+    }
+
+    /** True if the current user can still cancel [reservation]. */
+    fun canCancel(reservation: Reservation): Boolean =
+        cancelError(reservation, userId, LocalDate.now().toString()) == null
+
+    /** cancels one of the current user's reservations. */
+    fun cancel(reservation: Reservation) {
+        _message.value = "Cancelling..."
+        viewModelScope.launch {
+            val result = reservationRepo.cancel(reservation.id, userId)
+            if (result.isSuccess) {
+                _message.value = "Reservation cancelled"
+                notify(userId, "CANCELLED", stayText(reservation))
+            } else {
+                _message.value = "Could not cancel: ${result.exceptionOrNull()?.message}"
+            }
+        }
+    }
+
+    /** Saves a notice for [recipient] from the current user. A failed notice never undoes the action it's about. */
+    private fun notify(recipient: String, type: String, message: String) {
+        viewModelScope.launch {
+            notificationRepo.send(recipient, userId, type, message)
+        }
+    }
+
+    /**
+     * Sends [message] as an "ANNOUNCEMENT" notice to each entrant in [entrantIds], who then see it
+     * in their Inbox (US 02.10.01). Calls [onSent] once every notice is saved.
+     */
+    fun sendAnnouncement(entrantIds: List<String>, message: String, onSent: () -> Unit = {}) {
+        val problem = announcementError(message, entrantIds)
+        if (problem != null) {
+            _message.value = problem
+            return
+        }
+        _message.value = "Sending..."
+        viewModelScope.launch {
+            var failed = 0
+            for (entrantId in entrantIds) {
+                val result = notificationRepo.send(entrantId, userId, "ANNOUNCEMENT", message)
+                if (result.isFailure) {
+                    failed++
+                }
+            }
+            if (failed == 0) {
+                _message.value = "Sent to ${entrantIds.size} entrants"
+                onSent()
+            } else {
+                _message.value = "Could not send to $failed of ${entrantIds.size} entrants"
+            }
+        }
+    }
+
+    /** "Hinton Pines · 2027-05-07 to 2027-05-09 · Confirmation res1", for reservation notices. */
+    private fun stayText(
+        reservation: Reservation,
+        // allCampsites is only filled while a screen is showing it, hence the fallback
+        name: String = allCampsites.value
+            .firstOrNull { it.id == reservation.campsiteId }?.name ?: "Your campsite"
+    ): String {
+        return "$name · ${reservation.checkInDate} to ${reservation.checkOutDate} · Confirmation ${reservation.id}"
+    }
+
+    /** The current user's notices that aren't dismissed, newest first. */
+    val notifications: StateFlow<List<Notification>> = notificationRepo
+        .viewNotifications(userId)
+        .asState(emptyList())
+
+    /** Every notice the current user has sent, newest first (US 02.10.02). */
+    val sentNotifications: StateFlow<List<Notification>> = notificationRepo
+        .viewSentNotifications(userId)
+        .asState(emptyList())
+
+    /** Hides a notice from the Inbox. It stays saved in Firestore as part of the notification log. */
+    fun dismiss(notificationId: String) {
+        viewModelScope.launch {
+            notificationRepo.dismiss(notificationId).onFailure {
+                _message.value = "Could not dismiss: ${it.message}"
             }
         }
     }
@@ -375,7 +571,32 @@ class CampsiteViewModel(
         .observeLotteriesByUser(userId = userId, type = "Not Selected")
         .asState(emptyList())
 
-    // LOTTERY JOIN/LEAVE call functions
+    var ownerOwnedLotteries = lotteryRepo
+        .observeLotteriesByOwner(ownerId = userId)
+        .asState(emptyList())
+
+    /** Open lotteries made by other owners that this owner could add campsites to (US 02.04.02) */
+    val lotteriesToJoin: StateFlow<List<Lottery>> = lotteryRepo
+        .observeAllLotteries()
+        .map { lotteries -> lotteriesToJoin(lotteries, userId, LocalDate.now()) }
+        .asState(emptyList())
+
+    /** Adds the chosen campsites of this owner to another owner's lottery (US 02.04.02) */
+    fun callAddCampsitesToLottery(lotteryID: String, campsiteIDs: List<String>) {
+        viewModelScope.launch {
+            try {
+                lotteryRepo.addCampsitesToLottery(lotteryID, userId, campsiteIDs)
+                _message.value = "Added your campsites to the lottery"
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _message.value = "Could not add campsites: ${error.message}"
+            }
+        }
+    }
+
+    //-------------- LOTTERY CALL FUNCTIONS --------------
+
     fun callJoinLottery(campID: String) {
         viewModelScope.launch {
             val lotID = lotteryRepo.getLotteryID(campID)
@@ -384,6 +605,7 @@ class CampsiteViewModel(
                 entrantId = userId
             )
         }
+        println("my user id: ${userId}")
     }
 
     fun callLeaveLottery(campID: String): Unit {
@@ -396,11 +618,25 @@ class CampsiteViewModel(
         }
     }
 
-    /** Called when Lottery is to select its winners; called when a lottery's registration period ends. */
+    /** Called when a lottery is to select its winners. */
     fun callWinnerSelection(campID: String): Unit {
         viewModelScope.launch {
             val lotID = lotteryRepo.getLotteryID(campID = campID)
             lotteryRepo.selectWinners(lotteryId = lotID.toString())
+        }
+    }
+
+    /** Called when the app opens: draws winners for lotteries whose registration period has ended (US 02.05.01) */
+    fun callDrawEndedLotteries() {
+        viewModelScope.launch {
+            try {
+                lotteryRepo.drawEndedLotteries(LocalDate.now())
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // the next app open tries again, so just log it
+                println("Could not draw ended lotteries: ${error.message}")
+            }
         }
     }
 
@@ -412,10 +648,97 @@ class CampsiteViewModel(
         }
     }
 
+    /** Called when an Owner is viewing the details of a lottery */
+    fun callViewOwnerWaitlistEntries(lotteryID: String): Flow<List<WaitlistEntry>> {
+        return lotteryRepo.observeWaitlistUsersByOwner(
+            lotteryId = lotteryID,
+            ownerId = userId
+        )
+    }
+
     /** DEV TEST FUNCTION: used to reset all Waitlist Entries. */
     fun resetEntries() {
         viewModelScope.launch {
             lotteryRepo.resetEntries(userId)
+        }
+    }
+
+    //-------------- LOTTERY JOIN/LEAVE CALL FUNCTIONS --------------
+
+    /**
+     * Called when Owner wishes to publish their lottery.
+     *
+     * Since FirestoreLotteryRepository checks the userId vm provides,
+     * ownerID doesn't need to be passed here.
+     *
+     * @returns nothing
+     */
+    fun callPublishLottery(
+        campsiteIDs: List<String>,
+        registrationPeriod: DateAvailability,
+        bookingPeriod: DateAvailability,
+        maxWinners: Int,
+        capacity: Int?,
+    ) {
+        viewModelScope.launch {
+            try {
+                lotteryRepo.publishLottery(
+                    Lottery(
+                        id = "",
+                        campsiteIds = campsiteIDs,
+                        ownerId = userId,
+                        ownerIds = listOf(userId),
+                        registrationPeriod = registrationPeriod,
+                        bookingPeriod = bookingPeriod,
+                        maxWinners = maxWinners,
+                        capacity = capacity
+                    )
+                )
+                _message.value = "Published Lottery"
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _message.value = "Could not publish: ${error.message}"
+            }
+        }
+    }
+
+    /**
+     * Called when Owner wishes to UPDATE an existing lottery.
+     *
+     * Since FirestoreLotteryRepository checks the userId vm provides,
+     * ownerID doesn't need to be passed here.
+     *
+     * @returns nothing
+     */
+    fun callUpdateLottery(
+        lotteryID: String,
+        newCampsiteIDs: List<String>,
+        newRegistrationPeriod: DateAvailability,
+        newBookingPeriod: DateAvailability,
+        newMaxWinners: Int,
+        newCapacity: Int?
+    ) {
+        viewModelScope.launch {
+            try {
+                lotteryRepo.updateLottery(
+                    Lottery(
+                        id = lotteryID,
+                        campsiteIds = newCampsiteIDs,
+                        ownerId = userId,
+                        registrationPeriod = newRegistrationPeriod,
+                        bookingPeriod = newBookingPeriod,
+                        maxWinners = newMaxWinners,
+                        capacity = newCapacity
+                    )
+                )
+                _message.value = "Updated Lottery"
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                println(error)
+                _message.value = "Could not update: ${error.message}"
+            }
         }
     }
 }

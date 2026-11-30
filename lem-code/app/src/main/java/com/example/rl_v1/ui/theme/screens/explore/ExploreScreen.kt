@@ -34,7 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.SubcomposeAsyncImage
+import coil3.compose.SubcomposeAsyncImage
 import com.example.rl_v1.model.Campsite
 import com.example.rl_v1.model.MapSearchArea
 import com.example.rl_v1.ui.theme.components.AppInputTextField
@@ -322,7 +322,7 @@ private fun CampsitePreviewCard(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
                             loading = {
-                                PreviewPhotoMessage("Loading…")
+                                PreviewPhotoMessage("Loading...")
                             },
                             error = {
                                 PreviewPhotoMessage("No photo")
