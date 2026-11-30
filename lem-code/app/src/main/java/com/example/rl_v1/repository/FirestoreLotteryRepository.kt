@@ -9,6 +9,7 @@
  */
 
 package com.example.rl_v1.repository
+import com.example.rl_v1.model.JoinWaitlistResult
 import com.example.rl_v1.model.Lottery
 import com.example.rl_v1.model.WaitlistEntry
 import com.google.firebase.Firebase
@@ -58,7 +59,8 @@ class FirestoreLotteryRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
 ): LotteryRepository {
     private val lotteries: CollectionReference = firestore.collection("lotteries")
-    private val waitlistEntries: CollectionReference = firestore.collection("waitlistEntries")   //almost implemented
+    private val waitlistEntries: CollectionReference = firestore.collection("waitlistEntries")
+    private val campsites: CollectionReference = firestore.collection("campsites")
 
     /** Saves a new Lottery and returns it with its generated document ID */
     override suspend fun publishLottery(lottery: Lottery): Lottery {
@@ -72,6 +74,7 @@ class FirestoreLotteryRepository(
         val document = lotteries.document()
         val savedLottery = lottery.copy(id = document.id)
 
+        checkBookingPeriodOverlap(savedLottery) //while booking periods can technically overlap, prevent it anyway since its more tedious
         document.set(savedLottery).await()
         return savedLottery
     }
@@ -93,6 +96,7 @@ class FirestoreLotteryRepository(
             "You can only edit your own lotteries"
         }
 
+        checkBookingPeriodOverlap(lottery)      //while booking periods can technically overlap, prevent it anyway since its more tedious
         document.update(
             mapOf(
                 "campsiteIds" to lottery.campsiteIds,
@@ -104,39 +108,46 @@ class FirestoreLotteryRepository(
         ).await()
     }
 
-    override suspend fun joinWaitlist(lotteryId: String, entrantId: String): Unit {
+    override suspend fun joinWaitlist(lotteryId: String, entrantId: String): JoinWaitlistResult {
         val chosenLottery = lotteries.document(lotteryId)
-        if (updateAndCheckStatus(chosenLottery)){
-            val formatter = DateTimeFormatter.ofPattern("MM/dd/yyyy")
-            val newEntry = WaitlistEntry(
-                id = entrantId,
-                lotteryId = lotteryId,
-                entrantId = entrantId,
-                joinedAt = LocalDate.now().format(formatter),
-                status = "WAITING"                                                          //technically don't need to specify, but it's easier for completeness
-            )
-            //make sure the Entrant doesn't already have an entry for this Lottery
-            val exists = waitlistEntries
-                .whereEqualTo("entrantId", entrantId)
-                .whereEqualTo("lotteryId", lotteryId)
-                .limit(1)
-                .get().await()
-            if (!exists.isEmpty){
-                println("Entrant already in lottery!")
-                // TODO: notify the user they are already in the lottery via UI: banner pop-up notification maybe?
 
-            }
-            else{
-                // one fixed id per entrant and lottery, so a double tap writes the same entry instead of a second one
-                waitlistEntries.document("${lotteryId}_$entrantId").set(newEntry).await()
-                //notification of successful join is in Inbox
-            }
+        //check lottery exists
+        val lotterySnapshot = chosenLottery.get().await()
+        val lottery = lotterySnapshot.toObject(Lottery::class.java) ?: return JoinWaitlistResult.NOT_FOUND
 
+        //make sure the Entrant doesn't already have an entry for this Lottery
+        val exists = waitlistEntries
+            .whereEqualTo("entrantId", entrantId)
+            .whereEqualTo("lotteryId", lotteryId)
+            .limit(1)
+            .get().await()
+        if (!exists.isEmpty) { return JoinWaitlistResult.ALREADY_JOINED }       //detects properly
+
+        //check if lottery can accept new entrants
+        if (!updateAndCheckStatus(chosenLottery)) {
+            return when (lottery.status) {
+                "FULL" -> JoinWaitlistResult.FULL
+                "COMPLETED" -> JoinWaitlistResult.COMPLETED
+                else -> JoinWaitlistResult.NOT_FOUND
+            }
         }
-        else{   //the lottery doesn't exist (prints 'null'), is full (prints 'FULL'), or is closed (prints 'COMPLETED')
+
+        val formatter = DateTimeFormatter.ofPattern("MM/dd/yyyy")
+        val newEntry = WaitlistEntry(
+            id = entrantId,
+            lotteryId = lotteryId,
+            entrantId = entrantId,
+            joinedAt = LocalDate.now().format(formatter),
+            status = "WAITING"                                                          //technically don't need to specify, but it's easier for completeness
+        )
+        waitlistEntries.document("${lotteryId}_$entrantId").set(newEntry).await()              // one fixed id per entrant and lottery, so a double tap writes the same entry instead of a second one
+
+        return JoinWaitlistResult.SUCCESS
+        /*
+        else{   //the lottery doesn't exist (prints 'null'), is full (prints 'FULL'), or is closed (prints 'COMPLETED') |
+            // NOTE: ALL LOGIC IS ALREADY ACCOUNTED FOR IN CAMPSITEDETAILSSCREEN BUT DOES NOT NOTIFY THE USER OF THESE CONDITIONS PREVENTING THEM FROM JOINING
             println(chosenLottery.get().await().toObject(Lottery::class.java)?.status)
-            // TODO: notify the user the reason the lottery cannot be joined via UI: banner pop-up notification?
-        }
+        }*/
     }
 
 
@@ -152,6 +163,10 @@ class FirestoreLotteryRepository(
                 document.reference.delete().await()
             }
             //doesn't need to notify User since it disappears on their UI --
+
+            // Recalculate lottery status after removal
+            val lotteryDocument = lotteries.document(lotteryId)
+            updateAndCheckStatus(lotteryDocument)
         }
     }
 
@@ -180,19 +195,19 @@ class FirestoreLotteryRepository(
         return combine(observeAllLotteries(), observeEntriesByUser(userId)) { lotteries, entries ->
             when (type) {
                 "Selected" -> {     //return a Flow List of Lotteries the User has won (been randomly selected in)
-                    val openLotteries = lotteries.filter {it.status == "OPEN"}
+                    val eligibleLotteries = lotteries.filter {it.status == "OPEN" || it.status == "COMPLETED"}
                     val userWonEntries = entries.filter {
                         it.entrantId == userId &&
-                                it.lotteryId in openLotteries.map { lottery -> lottery.id } &&
+                                it.lotteryId in eligibleLotteries.map { lottery -> lottery.id } &&
                                 it.status == "WON"
                     }
                     userWonEntries.mapNotNull { entry ->
-                        openLotteries.find { it.id == entry.lotteryId }
+                        eligibleLotteries.find { it.id == entry.lotteryId }
                     }
                 }
 
                 "Joined" -> {   //return a Flow List of Lotteries the User has Joined
-                    val openLotteries = lotteries.filter { it.status == "OPEN" }
+                    val openLotteries = lotteries.filter { it.status == "OPEN" || it.status == "FULL" } //even if the lottery is full, you should still be able to see you're in it
 
                     val userWaitlistEntries = entries.filter {
                         it.entrantId == userId &&
@@ -205,14 +220,14 @@ class FirestoreLotteryRepository(
                     }
                 }
                 "Not Selected" -> { //return a Flow List of Lotteries the User has lost
-                    val openLotteries = lotteries.filter { it.status == "OPEN" }
+                    val eligibleLotteries = lotteries.filter { it.status == "OPEN" || it.status == "COMPLETED"}     //technically should be just 'COMPLETED' but keeping open anyway
                     val userLostEntries = entries.filter {
                         it.entrantId == userId &&
-                                it.lotteryId in openLotteries.map { lottery -> lottery.id } &&
+                                it.lotteryId in eligibleLotteries.map { lottery -> lottery.id } &&
                                 it.status == "TERMINATED"
                     }
                     userLostEntries.mapNotNull { entry ->
-                        openLotteries.find { it.id == entry.lotteryId }
+                        eligibleLotteries.find { it.id == entry.lotteryId }
                     }
                 }
                 else -> emptyList()
@@ -329,6 +344,7 @@ class FirestoreLotteryRepository(
                 "$campsiteNames · You were not picked this time"
             ))
         }
+        batch.update(lotteries.document(lotteryId), "status", "COMPLETED")  //deem the lottery as completed
         batch.commit().await()
 
         return winners.size
@@ -387,10 +403,13 @@ class FirestoreLotteryRepository(
         //check capacity eligibility if owner optionally set capacity
         val actualLottery = lotteryDocument.get().await().toObject(Lottery::class.java)
         if (actualLottery?.capacity != null && entryCount >= actualLottery.capacity){
-            actualLottery.status = "FULL"
+            //actualLottery.status = "FULL"
+            lotteryDocument.update("status", "FULL").await()
+            println("full now")
             return false
         }
         else if (actualLottery == null){    //this lottery doesn't exist
+            println("dne")
             return false
         }
 
@@ -402,12 +421,15 @@ class FirestoreLotteryRepository(
         val todayEligible = (currentDate >= registrationStart) && (currentDate <= registrationEnd)
 
         if (!todayEligible){
-            actualLottery.status = "CLOSED"
+            //actualLottery.status = "CLOSED"
+            lotteryDocument.update("status", "CLOSED").await()
+            println("lott is closed")
             return false
         }
 
         //else, the lottery is open
-        actualLottery.status = "OPEN"
+        //actualLottery.status = "OPEN"
+        lotteryDocument.update("status", "OPEN").await()
         return true
     }
 
@@ -418,6 +440,21 @@ class FirestoreLotteryRepository(
             .get()
             .await()
         return snapshot.documents.firstOrNull()?.id
+    }
+
+    override suspend fun getWaitlistEntry(
+        entrantId: String,
+        lotteryId: String
+    ): WaitlistEntry? {
+        val snapshot = waitlistEntries
+            .whereEqualTo("entrantId", entrantId)
+            .whereEqualTo("lotteryId", lotteryId)
+            .limit(1)
+            .get()
+            .await()
+
+        return snapshot.documents.firstOrNull()
+            ?.toObject(WaitlistEntry::class.java)
     }
 
     /**
@@ -453,4 +490,72 @@ class FirestoreLotteryRepository(
         }
     }
 
+    /*
+    override suspend fun findAssociatedLotteries(campsiteID: String): Flow<List<Lottery>> {
+    }*/
+
+    override fun findAssociatedLotteries(campsiteID: String): Flow<List<Lottery>> = callbackFlow{        //not needed by a user story; but needed for campsites-lotteries many to many relationship (for 'Join Waitlist' Button)
+        val query = lotteries.whereArrayContains("campsiteIds", campsiteID)
+        val listener = query.addSnapshotListener { snapshot, error ->
+            if (error != null){
+                close(error)
+            }
+            else if (snapshot != null){
+                val entryList = snapshot.documents.mapNotNull { document ->
+                    document.toObject(Lottery::class.java)?.copy(id = document.id)
+                }
+                trySend(entryList)
+            }
+        }
+        awaitClose { listener.remove() }
+    }
+
+
+    override suspend fun checkBookingPeriodOverlap(lottery: Lottery) {
+        val formatter = DateTimeFormatter.ofPattern("MM/dd/yyyy")
+        val campsites = campsites
+
+        val newStart = LocalDate.parse(lottery.bookingPeriod.startDate, formatter)
+        val newEnd = LocalDate.parse(lottery.bookingPeriod.endDate, formatter)
+
+        val existingLotteries = lotteries.get().await()
+
+        for (document in existingLotteries.documents) {
+
+            if (document.id == lottery.id) continue
+
+            val existing = document.toObject(Lottery::class.java) ?: continue
+
+            // Ignore completed lotteries
+            if (existing.status == "COMPLETED") continue
+
+            // Check for shared campsites
+            val sharedCampsites = lottery.campsiteIds
+                .intersect(existing.campsiteIds.toSet())
+
+            if (sharedCampsites.isEmpty()) continue
+
+            // Convert campsite IDs into campsite names
+            val campsiteNames = sharedCampsites.mapNotNull { campsiteId ->
+                val campsite = campsites.document(campsiteId).get().await()
+                campsite.getString("name")
+            }
+
+            val existingStart = LocalDate.parse(
+                existing.bookingPeriod.startDate, formatter
+            )
+
+            val existingEnd = LocalDate.parse(
+                existing.bookingPeriod.endDate, formatter
+            )
+
+            val overlaps = newStart <= existingEnd &&
+                    newEnd >= existingStart
+
+            require(!overlaps) {
+                "Booking period overlaps with another lottery for campsite(s): $campsiteNames"
+                //"Booking period overlaps with another lottery for campsite(s): $sharedCampsites"  //if you want to show ids instead
+            }
+        }
+    }
 }

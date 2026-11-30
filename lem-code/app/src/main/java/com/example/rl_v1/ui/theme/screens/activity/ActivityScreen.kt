@@ -53,6 +53,9 @@ fun ActivityScreen(
 
     val reservations by vm.entrantReservations.collectAsStateWithLifecycle()
     val campsites by vm.allCampsites.collectAsStateWithLifecycle()
+    val joinedLotteries by vm.userJoinedLotteries.collectAsStateWithLifecycle()
+    val selectedLotteries by vm.userWonLotteries.collectAsStateWithLifecycle()
+    val notSelectedLotteries by vm.userLostLotteries.collectAsStateWithLifecycle()
     val today = LocalDate.now()
 
     val visibleReservations = when (reservationTab) {
@@ -60,10 +63,6 @@ fun ActivityScreen(
         "Past" -> ReservationHistory.past(reservations, today)
         else -> reservations
     }
-
-    val joinedLotteries by vm.userJoinedLotteries.collectAsStateWithLifecycle()
-    val selectedLotteries by vm.userWonLotteries.collectAsStateWithLifecycle()
-    val notSelectedLotteries by vm.userLostLotteries.collectAsStateWithLifecycle()
 
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -274,7 +273,8 @@ fun ActivityScreen(
                             textColor = DarkGreen,
                             onClick = {
                                 lottery.campsiteIds.firstOrNull()?.let { campsiteId ->
-                                    vm.callLeaveLottery(campsiteId)
+                                    //vm.callLeaveLottery(campsiteId)
+                                    vm.callLeaveLottery(lottery.id)
                                 }
                             },
                             modifier = Modifier.fillMaxSize()
@@ -289,7 +289,7 @@ fun ActivityScreen(
                             modifier = Modifier.fillMaxSize()
                         )
                     }
-
+                    /* commented just in case
                     // Existing development control.
                     SmallButtonPrimary(
                         text = "Dev Test Lottery Selection",
@@ -298,7 +298,10 @@ fun ActivityScreen(
                                 vm.callWinnerSelection(campsiteId)
                             }
                         }
-                    )
+                    )*/
+                    SmallButtonPrimary(text = "Dev Test Lottery Selection", onClick = {
+                        vm.callWinnerSelection(lottery.id)
+                    })     //TEST BUTTON JUST TO WIN A LOTTERY; may use during DEMO
                 }
             }
 

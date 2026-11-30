@@ -2,6 +2,7 @@ package com.example.rl_v1.ui
 
 import com.example.rl_v1.model.Campsite
 import com.example.rl_v1.model.CampsiteStatus
+import com.example.rl_v1.model.JoinWaitlistResult
 import com.example.rl_v1.model.Lottery
 import com.example.rl_v1.model.Notification
 import com.example.rl_v1.model.Reservation
@@ -133,7 +134,7 @@ class FakeLotteryRepository(
         TODO("Not yet implemented")
     }
 
-    override suspend fun joinWaitlist(lotteryId: String, entrantId: String) {
+    override suspend fun joinWaitlist(lotteryId: String, entrantId: String): JoinWaitlistResult{
         TODO("Not yet implemented")
     }
 
@@ -195,11 +196,26 @@ class FakeLotteryRepository(
         TODO("Not yet implemented")
     }
 
+    override suspend fun getWaitlistEntry(
+        entrantId: String,
+        lotteryId: String
+    ): WaitlistEntry? {
+        TODO("Not yet implemented")
+    }
+
     override suspend fun declineOpportunity(lotteryID: String, entrantID: String) {
         TODO("Not yet implemented")
     }
 
     override suspend fun resetEntries(userID: String) {
+        TODO("Not yet implemented")
+    }
+
+    override fun findAssociatedLotteries(campsiteID: String): Flow<List<Lottery>> {
+        TODO("Not yet implemented")
+    }
+
+    override suspend fun checkBookingPeriodOverlap(lottery: Lottery) {
         TODO("Not yet implemented")
     }
 }

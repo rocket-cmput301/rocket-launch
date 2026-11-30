@@ -94,7 +94,7 @@ fun OwnerSelectedLotteryScreen(
         item{
             PrimaryTextBox(
                 label = "Draw Settings",
-                value = "${lottery.maxWinners} Winners • Waitlist limit: ${lottery.capacity}"
+                value = "${lottery.maxWinners} Winners • Waitlist limit: ${lottery.capacity} • Status: ${lottery.status}"
             )
         }
 
