@@ -41,6 +41,17 @@ import java.util.Locale
  * Owner overview (Fig. 13): the signed-in user's campsites with their booked
  * dates and QR code, and the active, past and cancelled reservations made on them.
  * Tapping a campsite opens its edit screen.
+ * @param vm The campsite view model.
+ * @param onBack Callback for when the back button is pressed.
+ * @param onPublish Callback for when the user wants to publish a new campsite.
+ * @param onEdit Callback for when the user wants to edit an existing campsite.
+ * @param onCreateLottery Callback for when the user wants to create a new lottery.
+ * @param onJoinLottery Callback for when the user wants to join a shared lottery.
+ * @param onMessage Callback for when the user wants to message an entrant.
+ * @param onViewSent Callback for when the user wants to view sent notifications.
+ * @param onViewWaitlist Callback for when the user wants to view the waitlist of a lottery.
+ * @param onUpdate Callback for when the user wants to update a lottery.
+ * @param onViewDetails Callback for when the user wants to view the details of a lottery.
  */
 @Composable
 fun OwnerCampsitesScreen(
