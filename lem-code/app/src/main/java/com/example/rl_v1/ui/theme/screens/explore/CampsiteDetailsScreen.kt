@@ -4,8 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,11 +40,11 @@ import com.example.rl_v1.model.Campsite
 import com.example.rl_v1.model.Lottery
 import com.example.rl_v1.ui.theme.components.CampsiteImage
 import com.example.rl_v1.ui.theme.components.LargeButtonPrimary
-import com.example.rl_v1.ui.theme.components.dollarAmount
 import com.example.rl_v1.ui.theme.components.PoliciesDialog
 import com.example.rl_v1.ui.theme.components.PolicySection
 import com.example.rl_v1.ui.theme.components.PrimaryClickableText
 import com.example.rl_v1.ui.theme.components.PrimaryTextBox
+import com.example.rl_v1.ui.theme.components.dollarAmount
 import com.example.rl_v1.ui.theme.theme.DarkGreen
 import com.example.rl_v1.ui.theme.theme.Forest
 import com.example.rl_v1.ui.theme.theme.GreyGreen
@@ -166,7 +166,10 @@ fun CampsiteDetailsScreen(
 
         Spacer(Modifier.height(8.dp))
 
-        CampsiteHeroImage(imageUrl = campsite.imageUrl, name = campsite.name)
+        CampsiteHeroImage(
+            imageUrl = campsite.imageUrl,
+            name = campsite.name
+        )
 
         Spacer(Modifier.height(20.dp))
 
@@ -178,14 +181,20 @@ fun CampsiteDetailsScreen(
             color = Forest
         )
 
-        // "<location> · ★ <rating> · <n> reviews"; each part is its own text.
+        // Location, rating and review count.
         val metaParts = buildList {
-            if (campsite.location.isNotBlank()) add(campsite.location)
+            if (campsite.location.isNotBlank()) {
+                add(campsite.location)
+            }
             if (campsite.ratingCount > 0) {
                 add("★ " + String.format(Locale.US, "%.1f", campsite.rating))
-                add("${campsite.ratingCount} " + if (campsite.ratingCount == 1) "review" else "reviews")
+                add(
+                    "${campsite.ratingCount} " +
+                            if (campsite.ratingCount == 1) "review" else "reviews"
+                )
             }
         }
+
         if (metaParts.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
             FlowRow {
@@ -196,11 +205,12 @@ fun CampsiteDetailsScreen(
             }
         }
 
-        // Guest count then campsite tags
+        // Guest count then campsite tags.
         val tags = campsite.geographicFeature
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
+
         if (campsite.maxOccupancy > 0 || tags.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
             FlowRow(
@@ -208,9 +218,14 @@ fun CampsiteDetailsScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (campsite.maxOccupancy > 0) {
-                    DetailChip("${campsite.maxOccupancy} guests", filled = true)
+                    DetailChip(
+                        text = "${campsite.maxOccupancy} guests",
+                        filled = true
+                    )
                 }
-                tags.forEach { DetailChip(it, filled = false) }
+                tags.forEach {
+                    DetailChip(it, filled = false)
+                }
             }
         }
 
@@ -234,17 +249,37 @@ fun CampsiteDetailsScreen(
 
         Spacer(Modifier.height(20.dp))
 
-        LotteryInfoCard(open = lotteryOpen, joinBy = lotteryJoinBy)
+        LotteryInfoCard(
+            open = lotteryOpen,
+            joinBy = lotteryJoinBy
+        )
 
         Spacer(Modifier.height(12.dp))
 
         FlowRow(verticalArrangement = Arrangement.Center) {
-            //DetailLink("Map", openMap)
-            //PrimaryClickableText(text = "•", onClick = {}, textColor = DarkGreen, fontWeight = FontWeight.Bold)
-            PrimaryClickableText(text = "Rules & Cancellation", onClick = openRules, textColor = DarkGreen, fontWeight = FontWeight.Bold)
-            if (campsite.ratingCount > 0){
-                PrimaryClickableText(text = "•", onClick = {}, textColor = DarkGreen, fontWeight = FontWeight.Bold)
-                PrimaryClickableText(text = "Reviews", onClick = onReviewsClick, textColor = DarkGreen, fontWeight = FontWeight.Bold)
+            // Map link remains disabled as in the incoming design.
+            // DetailLink("Map", openMap)
+
+            PrimaryClickableText(
+                text = "Rules & Cancellation",
+                onClick = openRules,
+                textColor = DarkGreen,
+                fontWeight = FontWeight.Bold
+            )
+
+            if (campsite.ratingCount > 0) {
+                PrimaryClickableText(
+                    text = "•",
+                    onClick = {},
+                    textColor = DarkGreen,
+                    fontWeight = FontWeight.Bold
+                )
+                PrimaryClickableText(
+                    text = "Reviews",
+                    onClick = onReviewsClick,
+                    textColor = DarkGreen,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
 
@@ -296,8 +331,14 @@ fun CampsiteDetailsScreen(
         PoliciesDialog(
             onDismiss = { showRules = false },
             sections = listOf(
-                PolicySection("Rules", listOf(naIfBlank(campsite.rules))),
-                PolicySection("Cancellation policy", listOf(naIfBlank(campsite.cancellationPolicy)))
+                PolicySection(
+                    "Rules",
+                    listOf(naIfBlank(campsite.rules))
+                ),
+                PolicySection(
+                    "Cancellation policy",
+                    listOf(naIfBlank(campsite.cancellationPolicy))
+                )
             )
         )
     }
@@ -319,10 +360,14 @@ private fun CampsiteHeroImage(imageUrl: String?, name: String) {
 /** Grey secondary text used in the location/rating line and between links. */
 @Composable
 private fun MetaText(text: String) {
-    Text(text = text, style = MaterialTheme.typography.bodyLarge, color = GreyGreen)
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyLarge,
+        color = GreyGreen
+    )
 }
 
-/** Pill chip: dark green with white text when [filled], light green with dark green text otherwise. */
+/** Pill chip: dark green with white text when filled, light green otherwise. */
 @Composable
 private fun DetailChip(text: String, filled: Boolean) {
     Text(
@@ -341,9 +386,12 @@ private fun DetailChip(text: String, filled: Boolean) {
 @Composable
 private fun LotteryInfoCard(open: Boolean, joinBy: String?) {
     val body = buildString {
-        if (!joinBy.isNullOrBlank()) append("Join by $joinBy. ")
+        if (!joinBy.isNullOrBlank()) {
+            append("Join by $joinBy. ")
+        }
         append("Winners may book remaining dates, joining does not reserve a stay.")
     }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -352,13 +400,23 @@ private fun LotteryInfoCard(open: Boolean, joinBy: String?) {
             .padding(16.dp)
     ) {
         Text(
-            text = if (open) "Lottery registration is open" else "Lottery registration is closed",
+            text = if (open) {
+                "Lottery registration is open"
+            } else {
+                "Lottery registration is closed"
+            },
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = Forest
         )
+
         Spacer(Modifier.height(4.dp))
-        Text(text = body, style = MaterialTheme.typography.bodyMedium, color = GreyGreen)
+
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodyMedium,
+            color = GreyGreen
+        )
     }
 }
 
@@ -394,103 +452,4 @@ private fun CampsiteDetailsScreenPreview() {
             lotteryJoinBy = "Jun 12"
         )
     }
-}*/
-
-/* =======================================================================================
-// Old CampsiteDetailsScreen
-//
-
-/** Every detail we store about one campsite; missing ones show "N/A". */
-@Composable
-fun CampsiteDetailsScreen(
-    campsite: Campsite,
-    onBack: () -> Unit,
-    onJoin: () -> Unit
-) {
-    // The system back gesture returns to the list instead of closing the app.
-    BackHandler(onBack = onBack)
-
-    val uriHandler = LocalUriHandler.current
-    val latitude = campsite.latitude
-    val longitude = campsite.longitude
-
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        TextButton(onClick = onBack) { Text("Back") }
-
-        Text(
-            naIfBlank(campsite.name),
-            style = MaterialTheme.typography.headlineSmall
-        )
-
-        DetailSection("Location", naIfBlank(campsite.location))
-        DetailSection("Availability", naIfBlank("${campsite.availability?.startDate} - ${campsite.availability?.endDate}"))
-
-        DetailSection(
-            "Rating",
-            if (campsite.ratingCount <= 0) "N/A"
-            else ratingText(campsite.rating, campsite.ratingCount)
-        )
-
-        DetailSection(
-            "Maximum occupancy",
-            if (campsite.maxOccupancy <= 0) "N/A"
-            else "${campsite.maxOccupancy} guests"
-        )
-
-        DetailSection("Price", priceText(campsite.pricePerNight))
-
-        DetailSection("About", naIfBlank(campsite.description))
-
-        DetailSection(
-            "Amenities",
-            if (campsite.amenities.isEmpty()) "N/A"
-            else campsite.amenities.joinToString("\n") { "• $it" }
-        )
-
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Map location", style = MaterialTheme.typography.titleMedium)
-            if (latitude != null && longitude != null) {
-                Text(String.format(Locale.US, "%.5f, %.5f", latitude, longitude))
-                OutlinedButton(onClick = {
-                    try {
-                        uriHandler.openUri(mapsUrl(latitude, longitude))
-                    } catch (e: Exception) {
-                        // No app can open the link; nothing to do.
-                    }
-                }) { Text("View on map") }
-            } else {
-                Text("N/A")
-            }
-        }
-        var tags = ""
-        for (tag in campsite.geographicFeature){ tags += "${tag}, " }
-        DetailSection("Tags", naIfBlank(tags))
-
-        DetailSection("Rules", naIfBlank(campsite.rules))
-        DetailSection("Cancellation policy", naIfBlank(campsite.cancellationPolicy))
-
-        LargeButtonPrimary(
-            //text = if (campsite.lottery?.status == "OPEN") waitlistButtonText else "Waitlist Closed",
-            text = "Join Waitlist",
-            onClick = onJoin,       //US 01.01.06, go to activity > lotteries screen
-            //enabled = if (campsite.lottery?.status == "OPEN") true else false,
-            enabled = true
-        )
-    }
 }
-
-/** A titled block of text. */
-@Composable
-private fun DetailSection(title: String, body: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(body)
-    }
-}
-======================================================================================= */
