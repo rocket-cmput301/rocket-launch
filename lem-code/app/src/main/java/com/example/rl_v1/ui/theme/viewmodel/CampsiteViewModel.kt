@@ -66,7 +66,7 @@ class CampsiteViewModel(
     private val reservationRepo: ReservationRepository = FirestoreReservationRepository(),
     private val lotteryRepo: LotteryRepository = FirestoreLotteryRepository(),
     removedOwnerIds: Flow<Set<String>> = emptyFlow(),
-    private val userId: String = requireNotNull(
+    val userId: String = requireNotNull(
         FirebaseAuth.getInstance().currentUser?.uid
     ) { "sign in before creating CampsiteViewModel" },
     private val notificationRepo: NotificationRepository = FirestoreNotificationRepository(),
