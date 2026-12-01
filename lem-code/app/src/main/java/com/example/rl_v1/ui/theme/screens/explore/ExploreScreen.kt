@@ -63,7 +63,6 @@ fun ExploreScreen(
 
     val campsites by vm.filteredCampsites.collectAsStateWithLifecycle()
     val query by vm.searchQuery.collectAsStateWithLifecycle()
-    val message by vm.message.collectAsStateWithLifecycle()
     val searchArea by vm.searchArea.collectAsStateWithLifecycle()
     val nearbyArea by vm.nearbyArea.collectAsStateWithLifecycle()
     val filters by vm.filters.collectAsStateWithLifecycle()
@@ -136,10 +135,6 @@ fun ExploreScreen(
                 .padding(horizontal = 16.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            message?.let {
-                Text(it, color = Color.Red)
-            }
-
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
