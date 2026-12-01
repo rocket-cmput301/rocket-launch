@@ -54,7 +54,6 @@ fun CampsiteSelectScreen(
     onCampsiteClick: (String) -> Unit
 ) {
     val campsites by vm.filteredCampsites.collectAsStateWithLifecycle()
-    val message by vm.message.collectAsStateWithLifecycle()
     val query by vm.searchQuery.collectAsStateWithLifecycle()
     val filters by vm.filters.collectAsStateWithLifecycle()
 
@@ -116,12 +115,6 @@ fun CampsiteSelectScreen(
 
             item {
                 ScreenHeader("Select a Campsite")
-            }
-
-            message?.let { text ->
-                item {
-                    Text(text, color = Color.Red)
-                }
             }
 
             item {
